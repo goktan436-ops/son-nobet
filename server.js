@@ -172,6 +172,11 @@ const web = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
     return fs.createReadStream(SAYFA).pipe(res);
   }
+  const DOSYA = { '/manifest.webmanifest': 'application/manifest+json', '/icon-192.png': 'image/png', '/icon-512.png': 'image/png' };
+  if (Object.prototype.hasOwnProperty.call(DOSYA, url)) {
+    res.writeHead(200, { 'Content-Type': DOSYA[url] });
+    return fs.createReadStream(path.join(__dirname, url.slice(1))).pipe(res);
+  }
   res.writeHead(404); res.end();
 });
 
