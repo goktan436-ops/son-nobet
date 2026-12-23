@@ -1,0 +1,217 @@
+// Son Nöbet — çok oyunculu sunucu
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { WebSocketServer } = require('ws');
+const W = require('./world');
+
+const PORT = +process.env.PORT || 3000;
+const AD = process.env.SERVER_NAME || 'Son Nöbet #1';
+const MAX = Math.max(1, +process.env.MAX_PLAYERS || 50);
+const GOZ = 1.65, TICK = 1000 / 15;
+// istemcideki SILAH tablosuyla aynı sıra: MK23, MAC-10, Pompalı, Dragunov, Desert Eagle, Fitilli
+const SILAH = [
+  { ad: 'MK23', hasar: 34, ara: .22, boy: 12, dol: 1.7, sacma: 1 },
+  { ad: 'MAC-10', hasar: 18, ara: .075, boy: 30, dol: 2.0, sacma: 1 },
+  { ad: 'Pompalı', hasar: 18, ara: .8, boy: 6, dol: 1.9, sacma: 9 },
+  { ad: 'Dragunov', hasar: 120, ara: .85, boy: 10, dol: 2.6, sacma: 1 },
+  { ad: 'Desert Eagle', hasar: 75, ara: .42, boy: 7, dol: 2.0, sacma: 1 },
+  { ad: 'Fitilli Tüfek', hasar: 150, ara: 8, boy: 1, dol: 8.5, sacma: 1 }];
+
+const oyuncular = new Map(); // id -> oyuncu
+const hurdalar = new Map();  // id -> {x,z}
+let sonId = 0, sonHurda = 0;
+
+const sayi = v => typeof v === 'number' && Number.isFinite(v);
+const gonder = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
+const herkese = m => { const s = JSON.stringify(m); for (const p of oyuncular.values()) if (p.ws.readyState === 1) p.ws.send(s); };
+
+function dogumYeri() {
+  for (let i = 0; i < 40; i++) {
+    const x = (Math.random() - .5) * 240, z = (Math.random() - .5) * 240;
+    if (W.agacaCarpma({ x, y: 1, z: z - 2 }, { x: 0, y: 0, z: 1 }, 4) < 4) continue;
+    if ([...oyuncular.values()].every(p => p.olu || Math.hypot(p.x - x, p.z - z) > 15)) return { x, z };
+  }
+  return { x: (Math.random() - .5) * 240, z: (Math.random() - .5) * 240 };
+}
+function hurdaEkle(x, z) {
+  const id = ++sonHurda; hurdalar.set(id, { x, z }); herkese({ t: 'hurda+', id, x, z });
+  if (hurdalar.size > 60) { const eski = hurdalar.keys().next().value; hurdalar.delete(eski); herkese({ t: 'hurda-', id: eski }); }
+}
+function elindekiniBirak(p) {
+  if (!p.el) return; p.el = false;
+  hurdaEkle(p.x - Math.sin(p.yaw) * 1.4, p.z - Math.cos(p.yaw) * 1.4);
+}
+function dogur(p) {
+  const y = dogumYeri();
+  Object.assign(p, { x: y.x, z: y.z, y: GOZ, can: 100, olu: false, koruma: Date.now() + 3000, gecmis: [], pay: 20, son: Date.now(), mermi: SILAH.map(() => ({ n: 0, t: 0 })) });
+  p.sira++; // eski konum paketlerini yok say
+  gonder(p.ws, { t: 'dogdun', x: p.x, z: p.z, sira: p.sira });
+}
+// gecikme telafisi: hedefin, ateş edenin ekranda gördüğü andaki konumu
+function gecmisKonum(p, an) {
+  for (let i = p.gecmis.length - 1; i >= 0; i--) if (p.gecmis[i].t <= an) return p.gecmis[i];
+  return p.gecmis[0] || p;
+}
+function vur(atan, hedef, hasar, silah, kafa) {
+  if (hedef.olu || Date.now() < hedef.koruma) return;
+  hedef.can -= hasar;
+  gonder(atan.ws, { t: 'isabet', kafa });
+  if (hedef.can > 0) { gonder(hedef.ws, { t: 'can', can: hedef.can }); return; }
+  hedef.can = 0; hedef.olu = true; hedef.olum++; atan.kill++;
+  elindekiniBirak(hedef);
+  gonder(hedef.ws, { t: 'oldun', kim: atan.ad, silah: SILAH[silah].ad });
+  herkese({ t: 'oldurme', atan: atan.ad, olen: hedef.ad, silah: SILAH[silah].ad, kafa });
+  skorGonder();
+  setTimeout(() => { if (oyuncular.get(hedef.id) === hedef) dogur(hedef); }, 4000);
+}
+function varilVur(i, hasar) {
+  const v = W.variller[i]; if (v.kirik) return;
+  v.can -= hasar; if (v.can > 0) return;
+  v.kirik = true; herkese({ t: 'varil', i, kirik: true }); hurdaEkle(v.x, v.z);
+  setTimeout(() => { v.kirik = false; v.can = 3; herkese({ t: 'varil', i, kirik: false }); }, 90000);
+}
+function atis(p, m) {
+  const s = SILAH[m.w]; if (!s || p.olu || p.el) return;
+  if (!Array.isArray(m.o) || m.o.length !== 3 || !m.o.every(sayi)) return;
+  if (!Array.isArray(m.d) || m.d.length < 1 || m.d.length > s.sacma) return;
+  const bas = { x: m.o[0], y: m.o[1], z: m.o[2] };
+  if (Math.hypot(bas.x - p.x, bas.y - p.y, bas.z - p.z) > 5) return;
+  // hız ve şarjör denetimi (ağ dalgalanmasına pay bırakır)
+  const now = Date.now(), k = p.mermi[m.w], ara = s.ara * 1000;
+  if (now - k.t >= s.dol * 700) k.n = 0;
+  k.sira = Math.max((k.sira || 0) + ara, now - ara);
+  if (k.sira > now + Math.max(150, ara * .5) || k.n >= s.boy) { k.sira -= ara; return; }
+  k.n++; k.t = now; p.koruma = 0;
+  const an = sayi(m.rt) ? Math.max(now - 500, Math.min(now, m.rt)) : now;
+  const son = [], hasarlar = new Map();
+  for (const v of m.d) {
+    if (!Array.isArray(v) || v.length !== 3 || !v.every(sayi)) continue;
+    const l = Math.hypot(...v); if (l < .5 || l > 1.5) continue;
+    const d = { x: v[0] / l, y: v[1] / l, z: v[2] / l };
+    let en = Math.min(d.y < -.001 ? bas.y / -d.y : Infinity, 600);
+    en = W.agacaCarpma(bas, d, en);
+    let varil = -1, hedef = null, kafa = false;
+    for (let i = 0; i < W.variller.length; i++) {
+      const b = W.variller[i]; if (b.kirik) continue;
+      const c = W.silindir(bas, d, b.x, b.z, W.VR, 0, W.VH, en); if (c) { en = c.m; varil = i; }
+    }
+    for (const q of oyuncular.values()) {
+      if (q === p || q.olu) continue;
+      const g = gecmisKonum(q, an), ayak = g.y - GOZ;
+      const c = W.silindir(bas, d, g.x, g.z, .4, ayak, ayak + 1.85, en);
+      if (c) { en = c.m; hedef = q; varil = -1; kafa = c.y > ayak + 1.48; }
+    }
+    son.push([+(bas.x + d.x * en).toFixed(2), +(bas.y + d.y * en).toFixed(2), +(bas.z + d.z * en).toFixed(2)]);
+    if (hedef) { const h = hasarlar.get(hedef) || { h: 0, kafa: false }; h.h += Math.round(s.hasar * (kafa ? 1.7 : 1)); h.kafa = h.kafa || kafa; hasarlar.set(hedef, h); }
+    else if (varil >= 0) varilVur(varil, m.w === 3 || m.w === 4 ? 3 : 1);
+  }
+  const paket = JSON.stringify({ t: 'atis', id: p.id, w: m.w, son });
+  for (const q of oyuncular.values()) if (q !== p && q.ws.readyState === 1 && Math.hypot(q.x - p.x, q.z - p.z) < 700) q.ws.send(paket);
+  for (const [q, h] of hasarlar) vur(p, q, h.h, m.w, h.kafa);
+}
+function skorGonder() {
+  herkese({ t: 'skor', l: [...oyuncular.values()].map(p => [p.id, p.ad, p.kill, p.olum]), max: MAX });
+}
+
+const isle = {
+  konum(p, m) {
+    if (p.olu || m.sira !== p.sira) return;
+    if (![m.x, m.y, m.z, m.yaw, m.pit].every(sayi)) return;
+    const now = Date.now();
+    p.pay = Math.min(20, p.pay + (now - p.son) / 1000 * 11); p.son = now;
+    const yol = Math.hypot(m.x - p.x, m.z - p.z);
+    if (yol > p.pay || Math.abs(m.x) > W.S + 1 || Math.abs(m.z) > W.S + 1 || m.y < 1.6 || m.y > 4) {
+      p.sira++; gonder(p.ws, { t: 'duzelt', x: p.x, z: p.z, sira: p.sira }); return;
+    }
+    p.pay -= yol;
+    p.x = m.x; p.y = m.y; p.z = m.z; p.yaw = m.yaw; p.pit = Math.max(-1.3, Math.min(1.3, m.pit));
+    if (Number.isInteger(m.w) && SILAH[m.w]) p.w = m.w;
+  },
+  atis,
+  al(p, m) {
+    const h = hurdalar.get(m.id);
+    if (!h || p.olu || p.el || Math.hypot(h.x - p.x, h.z - p.z) > 4.5) return;
+    hurdalar.delete(m.id); p.el = true; herkese({ t: 'hurda-', id: m.id }); gonder(p.ws, { t: 'aldin' });
+  },
+  birak(p) { elindekiniBirak(p); },
+  sohbet(p, m) {
+    const now = Date.now(); if (now - (p.sohbetT || 0) < 800) return;
+    const yazi = String(m.yazi || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120);
+    if (!yazi) return; p.sohbetT = now; herkese({ t: 'sohbet', ad: p.ad, yazi });
+  },
+  ping(p, m) { gonder(p.ws, { t: 'pong', c: m.c, s: Date.now() }); }
+};
+
+function katil(ws, m) {
+  if (oyuncular.size >= MAX) { gonder(ws, { t: 'dolu', max: MAX }); ws.close(); return null; }
+  let ad = String(m.ad || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || 'Oyuncu';
+  const kullanilan = new Set([...oyuncular.values()].map(p => p.ad));
+  for (let i = 2, kok = ad; kullanilan.has(ad); i++) ad = kok + ' ' + i;
+  const p = { id: ++sonId, ws, ad, yaw: 0, pit: 0, w: 0, kill: 0, olum: 0, el: false, sira: 0 };
+  oyuncular.set(p.id, p);
+  gonder(ws, {
+    t: 'hosgeldin', id: p.id, ad, sunucu: AD, saat: Date.now(),
+    variller: W.variller.flatMap((v, i) => v.kirik ? [i] : []),
+    hurdalar: [...hurdalar].map(([id, h]) => [id, h.x, h.z])
+  });
+  dogur(p);
+  herkese({ t: 'bilgi', yazi: ad + ' sunucuya katıldı' });
+  skorGonder();
+  return p;
+}
+
+const SAYFA = path.join(__dirname, 'index.html');
+const web = http.createServer((req, res) => {
+  const url = req.url.split('?')[0];
+  if (url === '/api/servers') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify([{ ad: AD, oyuncu: oyuncular.size, max: MAX }]));
+  }
+  if (url === '/' || url === '/index.html') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+    return fs.createReadStream(SAYFA).pipe(res);
+  }
+  res.writeHead(404); res.end();
+});
+
+const wss = new WebSocketServer({ server: web, path: '/ws', maxPayload: 4096, perMessageDeflate: false });
+wss.on('connection', ws => {
+  if (wss.clients.size > MAX + 30) return ws.close();
+  let p = null, say = 0, pencere = Date.now();
+  ws.canli = true;
+  const bekleme = setTimeout(() => { if (!p) ws.terminate(); }, 10000);
+  ws.on('pong', () => { ws.canli = true; });
+  ws.on('error', () => {});
+  ws.on('message', veri => {
+    const now = Date.now(); if (now - pencere > 1000) { pencere = now; say = 0; }
+    if (++say > 80) return ws.terminate(); // mesaj yağmuru
+    let m; try { m = JSON.parse(veri); } catch (e) { return; }
+    if (!m || typeof m.t !== 'string') return;
+    if (!p) { if (m.t === 'katil') p = katil(ws, m); return; }
+    if (Object.prototype.hasOwnProperty.call(isle, m.t)) isle[m.t](p, m);
+  });
+  ws.on('close', () => {
+    clearTimeout(bekleme);
+    if (!p || !oyuncular.has(p.id)) return;
+    elindekiniBirak(p); oyuncular.delete(p.id);
+    herkese({ t: 'bilgi', yazi: p.ad + ' ayrıldı' }); herkese({ t: 'cikti', id: p.id }); skorGonder();
+  });
+});
+
+setInterval(() => {
+  const now = Date.now(), l = [];
+  for (const p of oyuncular.values()) {
+    p.gecmis.push({ t: now, x: p.x, y: p.y, z: p.z }); while (p.gecmis.length > 16) p.gecmis.shift();
+    l.push([p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pit.toFixed(2), p.w, (p.olu ? 1 : 0) | (p.el ? 2 : 0)]);
+  }
+  if (l.length) herkese({ t: 'durum', s: now, l });
+}, TICK);
+setInterval(() => { for (const ws of wss.clients) { if (!ws.canli) { ws.terminate(); continue; } ws.canli = false; ws.ping(); } }, 15000);
+
+web.listen(PORT, () => {
+  console.log(`${AD} çalışıyor (en fazla ${MAX} oyuncu)`);
+  console.log(`Bu bilgisayardan:  http://localhost:${PORT}`);
+  for (const list of Object.values(require('os').networkInterfaces()))
+    for (const a of list) if (a.family === 'IPv4' && !a.internal) console.log(`Aynı ağdan:        http://${a.address}:${PORT}`);
+});
