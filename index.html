@@ -1113,6 +1113,7 @@ ekle(`<div id="lobi"><div>
 <div id="sunucuSatir"><div><b id="sunucuAdi">Sunucu aranıyor…</b><small id="sunucuBilgi"></small></div><button id="katilDugme" disabled>KATIL</button></div>
 <div id="lobiHata"></div>
 <button id="tekBasina">TEK BAŞINA OYNA</button>
+<p><a href="/gizlilik" target="_blank" style="color:var(--soluk)">Gizlilik politikası</a></p>
 </div></div>`);
 const lobiDon=ekle('<button id="ayarAc2" class="ag" style="display:block;margin:8px auto">LOBİYE DÖN</button>',$('icerik'));
 lobiDon.addEventListener('click',()=>location.reload());
@@ -1223,12 +1224,17 @@ function satir(kutuId,yazi,renk){const d=document.createElement('div');d.textCon
 function skorCiz(){
   const k=$('skor');k.textContent='';const b=document.createElement('b');b.textContent='Oyuncular '+skorListe.length+' / '+maxOyuncu;k.appendChild(b);
   const t=document.createElement('table');const sat=(h,etiket,renk)=>{const r=t.insertRow();if(renk)r.style.color=renk;h.forEach(v=>{const c=document.createElement(etiket);c.textContent=v;r.appendChild(c);});};
-  sat(['İsim','Leş','Ölüm'],'th');
-  [...skorListe].sort((a,b)=>b[2]-a[2]||a[3]-b[3]).forEach(p=>sat([p[1],p[2],p[3]],'td',p[0]===benimId?'#ffb224':''));
-  k.appendChild(t);}
+  sat(['İsim','Leş','Ölüm',''],'th');
+  [...skorListe].sort((a,b)=>b[2]-a[2]||a[3]-b[3]).forEach(p=>{sat([p[1],p[2],p[3],''],'td',p[0]===benimId?'#ffb224':'');if(p[0]===benimId)return;
+    const h=t.rows[t.rows.length-1].cells[3];
+    const dugme=(yazi,is)=>{const d=document.createElement('button');d.className='ag';d.style.cssText='padding:4px 6px;margin-left:4px;font-size:11px';d.textContent=yazi;d.addEventListener('click',is);h.appendChild(d);};
+    dugme(engelli.has(p[0])?'Engeli kaldır':'Engelle',()=>{if(!engelli.delete(p[0]))engelli.add(p[0]);skorCiz();});
+    dugme(sikayetli.has(p[0])?'Bildirildi':'Şikâyet',()=>{if(sikayetli.has(p[0]))return;agGonder({t:'sikayet',id:p[0]});sikayetli.add(p[0]);engelli.add(p[0]);skorCiz();});});
+  const kapat=document.createElement('button');kapat.className='ag';kapat.style.cssText='display:block;margin:10px auto 0';kapat.textContent='KAPAT';kapat.addEventListener('click',()=>{k.hidden=true;});
+  k.appendChild(t);k.appendChild(kapat);}
 function canGoster(v){can=v;$('canDolu').style.width=v+'%';}
 function hasarParla(){const h=$('hasar')||ekle('<div class="hud" id="hasar"></div>');h.style.transition='none';h.style.opacity=.8;requestAnimationFrame(()=>requestAnimationFrame(()=>{h.style.transition='opacity .5s';h.style.opacity=0;}));}
-const agHurda=new Map();
+const agHurda=new Map(),engelli=new Set(),sikayetli=new Set();
 function agHurdaEkle(id,x,z){hurdaEkle(x,z);const g=hurdalar[hurdalar.length-1];g.userData.id=id;agHurda.set(id,g);}
 function isinla(m){o.x=m.x;o.z=m.z;o.y=1.65;o.vy=0;sira=m.sira;hal.x=o.x;hal.z=o.z;hal.y=1.65;}
 const AL={
@@ -1271,7 +1277,7 @@ const AL={
   'hurda-'(m){const g=agHurda.get(m.id);if(!g)return;agHurda.delete(m.id);sahne.remove(g);const i=hurdalar.indexOf(g);if(i>=0)hurdalar.splice(i,1);},
   aldin(){if(olu||eldeki){agGonder({t:'birak'});return;}durbunAc(false);o.dolum=0;o.fitil=0;hud();
     eldeki=hurdaModel.clone();sahne.add(eldeki);elRig.visible=false;ses(420,.08,'square',.08,700);},
-  sohbet(m){satir('sohbet',m.ad+': '+m.yazi);},
+  sohbet(m){if(!engelli.has(m.id))satir('sohbet',m.ad+': '+m.yazi);},
   bilgi(m){satir('sohbet',m.yazi,'#93a6c6');},
   skor(m){skorListe=m.l;maxOyuncu=m.max;skorCiz();
     for(const u of uzaklar.values()){const s=skorListe.find(p=>p[0]===u.id);if(s)u.etiketi.textContent=s[1];}}
@@ -1298,7 +1304,7 @@ $('sohbetGiris').addEventListener('keydown',e=>{if(e.key=='Enter')sohbetKapat(tr
 $('sohbetGiris').addEventListener('blur',()=>{$('sohbetGiris').hidden=true;});
 for(const [id,is] of [['sohbetDugme',sohbetAc],['skorDugme',()=>{$('skor').hidden=!$('skor').hidden;}]]){
   $(id).addEventListener('pointerdown',e=>{e.stopPropagation();});$(id).addEventListener('click',is);}
-$('skor').addEventListener('click',()=>{$('skor').hidden=true;});
+$('skor').addEventListener('pointerdown',e=>e.stopPropagation());
 addEventListener('keydown',e=>{if(!cevrimici||!calisiyor)return;
   if(e.code=='Enter'){e.preventDefault();sohbetAc();}
   if(e.code=='Tab'){e.preventDefault();$('skor').hidden=false;}});

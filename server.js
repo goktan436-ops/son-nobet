@@ -138,7 +138,14 @@ const isle = {
   sohbet(p, m) {
     const now = Date.now(); if (now - (p.sohbetT || 0) < 800) return;
     const yazi = String(m.yazi || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120);
-    if (!yazi) return; p.sohbetT = now; herkese({ t: 'sohbet', ad: p.ad, yazi });
+    if (!yazi) return; p.sohbetT = now; p.sonMesajlar = [...(p.sonMesajlar || []), yazi].slice(-5); herkese({ t: 'sohbet', id: p.id, ad: p.ad, yazi });
+  },
+  sikayet(p, m) {
+    const hedef = oyuncular.get(m.id), now = Date.now();
+    if (!hedef || hedef === p || now - (p.sikayetT || 0) < 10000) return;
+    p.sikayetT = now;
+    // Şikâyetler sunucu kayıtlarına (Render → Logs) düşer
+    console.log('SIKAYET', JSON.stringify({ zaman: new Date(now).toISOString(), eden: p.ad, edilen: hedef.ad, mesajlar: hedef.sonMesajlar || [] }));
   },
   ping(p, m) { gonder(p.ws, { t: 'pong', c: m.c, s: Date.now() }); }
 };
@@ -176,6 +183,16 @@ const web = http.createServer((req, res) => {
   if (Object.prototype.hasOwnProperty.call(DOSYA, url)) {
     res.writeHead(200, { 'Content-Type': DOSYA[url] });
     return fs.createReadStream(path.join(__dirname, url.slice(1))).pipe(res);
+  }
+  if (url === '/gizlilik') {
+    const posta = String(process.env.ILETISIM || '').replace(/[<>&"]/g, '');
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return res.end(fs.readFileSync(path.join(__dirname, 'gizlilik.html'), 'utf8').replace('{{ILETISIM}}', posta || 'uygulamanın mağaza sayfasındaki geliştirici e-postası'));
+  }
+  const bag = path.join(__dirname, 'assetlinks.json');
+  if (url === '/.well-known/assetlinks.json' && fs.existsSync(bag)) {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return fs.createReadStream(bag).pipe(res);
   }
   res.writeHead(404); res.end();
 });
