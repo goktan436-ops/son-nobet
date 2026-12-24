@@ -157,7 +157,8 @@ const isle = {
   sohbet(p, m) {
     const now = Date.now(); if (now - (p.sohbetT || 0) < 800) return;
     const yazi = String(m.yazi || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120);
-    if (!yazi) return; p.sohbetT = now; p.sonMesajlar = [...(p.sonMesajlar || []), yazi].slice(-5); herkese({ t: 'sohbet', id: p.id, ad: p.ad, yazi });
+    if (!yazi) return; p.sohbetT = now;
+    if (yazi.startsWith('/')) return komut(p, yazi); p.sonMesajlar = [...(p.sonMesajlar || []), yazi].slice(-5); herkese({ t: 'sohbet', id: p.id, ad: p.ad, yazi });
   },
   sikayet(p, m) {
     const hedef = oyuncular.get(m.id), now = Date.now();
@@ -169,12 +170,34 @@ const isle = {
   ping(p, m) { gonder(p.ws, { t: 'pong', c: m.c, s: Date.now() }); }
 };
 
+// ---- yönetici: sohbete /admin ŞİFRE yaz; sonra /at isim, /yasakla isim, /affet ----
+const yasakli = new Set(String(process.env.YASAKLI || '').split(',').map(s => s.trim()).filter(Boolean));
+const ADMIN = process.env.ADMIN_SIFRE || '';
+function komut(p, yazi) {
+  const [k, ...kalan] = yazi.slice(1).split(' '), ad = kalan.join(' ').trim();
+  const bildir = t => gonder(p.ws, { t: 'bilgi', yazi: t });
+  if (k === 'admin') {
+    const now = Date.now(); if (now - (p.denemeT || 0) < 5000) return bildir('Biraz bekle');
+    p.denemeT = now;
+    if (ADMIN.length >= 6 && ad === ADMIN) { p.admin = true; return bildir('Yönetici oldun: /at isim · /yasakla isim · /affet'); }
+    return bildir('Olmadı');
+  }
+  if (!p.admin) return bildir('Bilinmeyen komut');
+  if (k === 'affet') { yasakli.clear(); return bildir('Yasaklar kaldırıldı'); }
+  if (k !== 'at' && k !== 'yasakla') return bildir('Bilinmeyen komut');
+  const h = [...oyuncular.values()].find(q => q.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'));
+  if (!h || h === p) return bildir('Oyuncu bulunamadı: ' + ad);
+  if (k === 'yasakla') { yasakli.add(h.ip); console.log('YASAK', h.ad, h.ip); }
+  gonder(h.ws, { t: 'atildi', yazi: k === 'at' ? 'Sunucudan atıldın' : 'Sunucudan yasaklandın' });
+  h.ws.close(); herkese({ t: 'bilgi', yazi: h.ad + (k === 'at' ? ' atıldı' : ' yasaklandı') });
+}
 function katil(ws, m) {
+  if (yasakli.has(ws.ip)) { gonder(ws, { t: 'atildi', yazi: 'Bu sunucudan yasaklısın' }); ws.close(); return null; }
   if (oyuncular.size >= MAX) { gonder(ws, { t: 'dolu', max: MAX }); ws.close(); return null; }
   let ad = String(m.ad || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || 'Oyuncu';
   const kullanilan = new Set([...oyuncular.values()].map(p => p.ad));
   for (let i = 2, kok = ad; kullanilan.has(ad); i++) ad = kok + ' ' + i;
-  const p = { id: ++sonId, ws, ad, yaw: 0, pit: 0, w: 0, kill: 0, olum: 0, el: false, sira: 0 };
+  const p = { id: ++sonId, ws, ip: ws.ip, ad, yaw: 0, pit: 0, w: 0, kill: 0, olum: 0, el: false, sira: 0 };
   oyuncular.set(p.id, p);
   gonder(ws, {
     t: 'hosgeldin', id: p.id, ad, sunucu: AD, saat: Date.now(),
@@ -189,7 +212,7 @@ function katil(ws, m) {
 
 const SAYFA = path.join(__dirname, 'index.html');
 const EKLER = {};
-for (const ad of ['silah-veri.js', 'silah-model.js']) {
+for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js']) {
   const ham = fs.readFileSync(path.join(__dirname, ad));
   EKLER['/' + ad] = [ham, require('zlib').gzipSync(ham)];
 }
@@ -213,6 +236,10 @@ const web = http.createServer((req, res) => {
     res.writeHead(200, Object.assign({ 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' }, gz && { 'Content-Encoding': 'gzip' }));
     return res.end(EKLER[url][gz ? 1 : 0]);
   }
+  if (url === '/kosullar') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    return fs.createReadStream(path.join(__dirname, 'kosullar.html')).pipe(res);
+  }
   if (url === '/gizlilik') {
     const posta = String(process.env.ILETISIM || '').replace(/[<>&"]/g, '');
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -227,7 +254,9 @@ const web = http.createServer((req, res) => {
 });
 
 const wss = new WebSocketServer({ server: web, path: '/ws', maxPayload: 4096, perMessageDeflate: false });
-wss.on('connection', ws => {
+wss.on('connection', (ws, req) => {
+  // Render gibi vekil sunucu arkasında gerçek adres bu başlıkta gelir
+  ws.ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
   if (wss.clients.size > MAX + 30) return ws.close();
   let p = null, say = 0, pencere = Date.now();
   ws.canli = true;
