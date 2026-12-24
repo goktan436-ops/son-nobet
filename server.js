@@ -57,10 +57,10 @@ function gecmisKonum(p, an) {
 function vur(atan, hedef, hasar, silah, kafa) {
   if (hedef.olu || Date.now() < hedef.koruma) return;
   hedef.can -= hasar;
-  gonder(atan.ws, { t: 'isabet', kafa, hasar });
+  if (atan !== hedef) gonder(atan.ws, { t: 'isabet', kafa, hasar });
   herkese({ t: 'sars', id: hedef.id });
   if (hedef.can > 0) { gonder(hedef.ws, { t: 'can', can: hedef.can }); return; }
-  hedef.can = 0; hedef.olu = true; hedef.olum++; atan.kill++;
+  hedef.can = 0; hedef.olu = true; hedef.olum++; if (atan !== hedef) atan.kill++;
   elindekiniBirak(hedef);
   gonder(hedef.ws, { t: 'oldun', kim: atan.ad, silah: SILAH[silah].ad });
   herkese({ t: 'oldurme', atan: atan.ad, olen: hedef.ad, silah: SILAH[silah].ad, kafa });
@@ -73,8 +73,59 @@ function varilVur(i, hasar) {
   v.kirik = true; herkese({ t: 'varil', i, kirik: true }); hurdaEkle(v.x, v.z);
   setTimeout(() => { v.kirik = false; v.can = 3; herkese({ t: 'varil', i, kirik: false }); }, 90000);
 }
+// ---- roketler: uçuş ve patlama sunucuda hesaplanır ----
+const RT = require('./silah-veri').ROKET_TIPI, RPG_NO = SILAH.findIndex(s => s.sinif === 'roket');
+const roketler = [];
+function roket(p, m) {
+  const s = SILAH[RPG_NO], T = RT[m.tip], now = Date.now();
+  if (!T || !Number.isInteger(m.tip) || !sayi(m.n) || p.olu || p.el) return;
+  if (![m.o, m.d].every(v => Array.isArray(v) && v.length === 3 && v.every(sayi))) return;
+  if (Math.hypot(m.o[0] - p.x, m.o[1] - p.y, m.o[2] - p.z) > 5) return;
+  if (now - (p.roketT || 0) < s.dol * 850) return; // doldurma süresi
+  const l = Math.hypot(...m.d); if (l < .5 || l > 1.5) return;
+  p.roketT = now; p.koruma = 0;
+  const d = m.d.map(v => v / l);
+  roketler.push({ sahip: p, n: m.n, tip: m.tip, x: m.o[0], y: m.o[1], z: m.o[2], v: d.map(v => v * T.hiz), t: 0, an: now });
+  const paket = JSON.stringify({ t: 'roket', id: p.id, n: m.n, tip: m.tip, o: m.o, d });
+  for (const q of oyuncular.values()) if (q !== p && q.ws.readyState === 1) q.ws.send(paket);
+}
+function roketPatla(r, hedef) {
+  const T = RT[r.tip];
+  herkese({ t: 'patla', id: r.sahip.id, n: r.n, tip: r.tip, p: [+r.x.toFixed(2), +r.y.toFixed(2), +r.z.toFixed(2)] });
+  for (const q of [...oyuncular.values()]) {
+    if (q.olu) continue;
+    const u = q === hedef ? 0 : Math.hypot(q.x - r.x, q.y - .75 - r.y, q.z - r.z);
+    if (u > T.cap) continue;
+    let h = T.hasar * (1 - .75 * u / T.cap); if (q === r.sahip) h *= .5; // kendine yarım hasar
+    vur(r.sahip, q, Math.round(h), RPG_NO, false);
+  }
+  W.variller.forEach((b, i) => { if (!b.kirik && Math.hypot(b.x - r.x, b.z - r.z) < T.cap) varilVur(i, 3); });
+}
+setInterval(() => {
+  const now = Date.now();
+  for (let i = roketler.length - 1; i >= 0; i--) {
+    const r = roketler[i], T = RT[r.tip]; let kalan = Math.min(.25, (now - r.an) / 1000), bitti = false, hedef = null; r.an = now;
+    while (kalan > 0 && !bitti) {
+      const dt = Math.min(.017, kalan); kalan -= dt; r.t += dt; r.v[1] -= .8 * dt;
+      const hiz = r.t < .2 ? T.hiz * .3 : T.hiz * Math.min(1, .3 + (r.t - .2) * 2.5); // istemciyle aynı
+      const l = Math.hypot(...r.v), d = { x: r.v[0] / l, y: r.v[1] / l, z: r.v[2] / l }, bas = { x: r.x, y: r.y, z: r.z }, yol = hiz * dt;
+      let en = yol + .01;
+      if (d.y < -.0001) en = Math.min(en, Math.max(0, bas.y / -d.y));
+      en = W.agacaCarpma(bas, d, en);
+      for (const b of W.variller) { if (b.kirik) continue; const c = W.silindir(bas, d, b.x, b.z, W.VR, 0, W.VH, en); if (c) en = c.m; }
+      for (const q of oyuncular.values()) {
+        if (q.olu || q === r.sahip) continue;
+        const c = W.silindir(bas, d, q.x, q.z, .5, q.y - GOZ, q.y - GOZ + 1.85, en); if (c) { en = c.m; hedef = q; }
+      }
+      bitti = en < yol; const git = bitti ? en : yol;
+      r.x += d.x * git; r.y += d.y * git; r.z += d.z * git;
+      if (r.t > 8) bitti = true;
+    }
+    if (bitti) { roketler.splice(i, 1); roketPatla(r, hedef); }
+  }
+}, 33);
 function atis(p, m) {
-  const s = SILAH[m.w]; if (!s || p.olu || p.el) return;
+  const s = SILAH[m.w]; if (!s || p.olu || p.el || s.sinif === 'roket') return;
   if (!Array.isArray(m.o) || m.o.length !== 3 || !m.o.every(sayi)) return;
   if (!Array.isArray(m.d) || m.d.length < 1 || m.d.length > s.sacma) return;
   const bas = { x: m.o[0], y: m.o[1], z: m.o[2] };
@@ -131,7 +182,7 @@ const isle = {
     if (Number.isInteger(m.w) && SILAH[m.w]) p.w = m.w;
     p.dolduruyor = !!m.r;
   },
-  atis,
+  atis, roket,
   vurus(p, m) { // yakın dövüş: menzil ve yön sunucuda denetlenir
     const s = SILAH[m.w], now = Date.now();
     if (!s || s.sinif !== 'yakin' || p.olu || p.el || !sayi(m.yaw) || now - (p.vurusT || 0) < s.ara * 800) return;
@@ -212,7 +263,7 @@ function katil(ws, m) {
 
 const SAYFA = path.join(__dirname, 'index.html');
 const EKLER = {};
-for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js']) {
+for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js']) {
   const ham = fs.readFileSync(path.join(__dirname, ad));
   EKLER['/' + ad] = [ham, require('zlib').gzipSync(ham)];
 }
