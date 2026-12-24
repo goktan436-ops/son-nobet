@@ -980,7 +980,7 @@ addEventListener('keydown',e=>{
  if(e.code=='Space'||e.code.startsWith('Arrow'))e.preventDefault();
  if(e.code=='KeyR')doldur();
  if(e.code=='KeyV')gorusDegistir();
- if(/^Digit[1-6]$/.test(e.code))yuva(+e.code[5]-1);
+ if(/^Digit[1-7]$/.test(e.code))yuva(+e.code[5]-1);
  if(e.code=='KeyF')durbunAc(!(durbun||nisanAlma));
  if(e.code=='KeyQ')sonraki(1);
  if(e.code=='Escape'||e.code=='KeyP')duraklat();});
@@ -1000,7 +1000,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)duraklat();
 let joyId=null,joyBas=null,bakId=null,bakSon=null,atesId=null,atesSon=null;
 function sifirlaJoy(){joyId=bakId=atesId=null;joy.x=joy.y=0;joy.kos=false;$('top').style.transform='';}
 kok.addEventListener('pointerdown',e=>{
- if(e.pointerType=='mouse'||!calisiyor||haritaAcik||e.target.closest('#mini,#harita,#ayarDugme,#gorus,#elDugme,#canta,#cantaDugme,#yuvalar'))return;
+ if(e.pointerType=='mouse'||!calisiyor||haritaAcik||e.target.closest('#mini,#harita,#ayarDugme,#gorus,#elDugme,#yuvalar'))return;
  if(!dokunmatik){dokunmatik=true;tusYaz();}
  const id=e.target.id;
  if(id=='ates'){atesId=e.pointerId;atesSon=[e.clientX,e.clientY];ateste=tetik=true;}
@@ -1350,46 +1350,20 @@ const fisekM=new THREE.MeshLambertMaterial({color:0xc0392b,emissive:0x331008}),p
   REF[i]=tab?[.17,-.19,-.46]:yakinMi?[.27,-.27,-.5]:[.17,-.2,-.42];
 });
 
-// ---- hızlı yuvalar ve çanta ----
-let yuvalar=[0,1,2,3,4,5],secYuva=0,cantaSinif='otomatik';
-try{const y=JSON.parse(localStorage.getItem('sonNobetYuva'));if(Array.isArray(y)&&y.length==6&&y.every(i=>SILAH[i]))yuvalar=y;}catch(e){}
+// ---- silah çubuğu ----
+const yuvalar=SILAH.map((s,i)=>i);let secYuva=0;
 const stil2=document.createElement('style');stil2.textContent=`
 #yuvalar{position:absolute;left:50%;top:60px;transform:translateX(-50%);display:flex;gap:4px;z-index:2}
 #yuvalar button{font:700 10px var(--font);width:clamp(36px,7vw,62px);height:30px;overflow:hidden;background:var(--panel);color:var(--yazi);border:1px solid #fff4;padding:0 2px;touch-action:manipulation}
 #yuvalar button.sec{border-color:var(--amber);color:var(--amber)}
-#canta{position:absolute;inset:0;z-index:8;background:rgba(9,14,26,.95);overflow:auto;padding:12px;box-sizing:border-box;text-align:center}
-#canta button{font:700 12px var(--font);background:#111a2b;color:var(--yazi);border:1px solid #fff4;padding:8px 10px;cursor:pointer}
-#canta button.sec{border-color:var(--amber);color:var(--amber)}
-#canta .sira{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}
-#canta .kart{width:120px;min-height:64px}#canta .kart img{display:block;width:100%;height:46px;object-fit:contain;image-rendering:auto}
-#canta[hidden],#yuvalar[hidden]{display:none}
+#yuvalar[hidden]{display:none}
 .sayi{position:absolute;pointer-events:none;font:700 18px var(--font);color:#fff;text-shadow:0 1px 3px #000;transition:transform .7s ease-out,opacity .7s;z-index:3}`;
 document.head.appendChild(stil2);
-ekle('<div id="yuvalar"></div>');ekle('<div id="canta" hidden></div>');
-ekle('<button class="ag" id="cantaDugme" style="position:absolute;left:16px;top:160px;height:34px;padding:0 10px;font-size:12px;z-index:3">ÇANTA</button>');
-$('sohbet').style.top='202px';
+ekle('<div id="yuvalar"></div>');
 function yuvaCiz(){const k=$('yuvalar');k.textContent='';yuvalar.forEach((w,n)=>{const b=document.createElement('button');b.textContent=SILAH[w].ad;if(n==secYuva)b.className='sec';
   b.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();if(calisiyor&&!olu)yuva(n);});k.appendChild(b);});}
 function yuva(n){secYuva=n;silahSec(yuvalar[n]);yuvaCiz();}
-const sonraki=a=>yuva((secYuva+a+6)%6);
-function cantaCiz(){
-  const k=$('canta');k.textContent='';
-  const sira=()=>{const d=document.createElement('div');d.className='sira';k.appendChild(d);return d;};
-  const dugme=(d,yazi,sec,is)=>{const b=document.createElement('button');b.textContent=yazi;if(sec)b.className='sec';b.addEventListener('click',is);d.appendChild(b);return b;};
-  const a=sira();yuvalar.forEach((w,n)=>dugme(a,(n+1)+': '+SILAH[w].ad,n==secYuva,()=>{secYuva=n;cantaCiz();}));
-  const b=sira();[['tabanca','Tabanca'],['otomatik','Otomatik'],['pompali','Pompalı'],['keskin','Keskin'],['yakin','Yakın Dövüş']].forEach(([id,ad])=>dugme(b,ad,id==cantaSinif,()=>{cantaSinif=id;cantaCiz();}));
-  const c=sira();SILAH.forEach((s,w)=>{if(s.sinif!=cantaSinif)return;const d=dugme(c,s.ad,yuvalar.includes(w),()=>{
-      const eski=yuvalar.indexOf(w);if(eski>=0)yuvalar[eski]=yuvalar[secYuva];yuvalar[secYuva]=w;
-      try{localStorage.setItem('sonNobetYuva',JSON.stringify(yuvalar));}catch(e){}cantaAc(false);yuva(secYuva);});
-    d.classList.add('kart');if(w>=ILK){const im=document.createElement('img');im.src=window.PAKET_MODEL[w-ILK].r;im.alt='';d.prepend(im);}});
-  dugme(sira(),'KAPAT',false,()=>cantaAc(false));}
-function cantaAc(a){if(a&&(!calisiyor||olu||haritaAcik))return;$('canta').hidden=!a;
-  if(a){ateste=false;for(const t in tus)tus[t]=false;sifirlaJoy();durbunAc(false);cantaCiz();if(document.exitPointerLock){kilitli=false;document.exitPointerLock();}}else kilitle();}
-$('cantaDugme').addEventListener('pointerdown',e=>e.stopPropagation());
-$('cantaDugme').addEventListener('click',()=>cantaAc($('canta').hidden));
-$('canta').addEventListener('pointerdown',e=>e.stopPropagation());
-addEventListener('keydown',e=>{if(e.code=='KeyB'&&calisiyor&&!haritaAcik)cantaAc($('canta').hidden);});
-
+const sonraki=a=>yuva((secYuva+a+yuvalar.length)%yuvalar.length);
 // ---- seçme, nişan, gösterge ----
 let cekT=1,vurusT=9,atisP=9,nisanG=0,paketP=0;
 const eskiSec=silahSec;
@@ -1413,7 +1387,7 @@ function yakinVur(w){
   if(vurdu){patlama(.12,.4,900);o.pit+=.02;}}
 const eskiAtes=atesEt;
 atesEt=function(){
-  if(olu||eldeki||!$('canta').hidden)return;const w=o.silah,s=SILAH[w];
+  if(olu||eldeki)return;const w=o.silah,s=SILAH[w];
   if(s.sinif=='yakin'){if(o.bekle>0)return;o.bekle=s.ara;vurusT=0;patlama(.14,.14,2200);setTimeout(()=>yakinVur(w),s.ara*420);return;}
   if(w>=ILK&&s.surgu&&atisP<s.ara)return;
   const once=o.mag[w];eskiAtes();
@@ -1539,7 +1513,7 @@ AL.isabet=function(m){eskiAlIsabet(m);if(!m.hasar)return;
   requestAnimationFrame(()=>requestAnimationFrame(()=>{d.style.transform='translateY(-60px)';d.style.opacity=0;}));setTimeout(()=>d.remove(),800);};
 let olumAn=0;
 const eskiAlOldun=AL.oldun;
-AL.oldun=function(m){eskiAlOldun(m);olumAn=performance.now();cantaAc(false);};
+AL.oldun=function(m){eskiAlOldun(m);olumAn=performance.now();};
 const eskiKamera=kameraKur;
 kameraKur=function(){eskiKamera();if(olu){const t=Math.min(1,(performance.now()-olumAn)/700);kam.position.y-=t*1.1;kam.rotation.z=t*.9;}};
 const eskiAlDogdun=AL.dogdun;
@@ -1568,7 +1542,7 @@ function derili(v){const g=new THREE.BufferGeometry();
  const ters=kem.map(()=>new THREE.Matrix4());for(const [i,m] of v.inv)ters[i].fromArray(m);
  me.bind(new THREE.Skeleton(kem,ters),new THREE.Matrix4());me.normalizeSkinWeights();return me;}
 derili(KR);
-const krtAg=derili(KR.krt);krtAg.visible=false; // KRT-41 kendi animasyonlarıyla
+derili(KR.krt); // KRT-41 kendi animasyonlarıyla
 // klipler
 const KLIP={};for(const ad in KR.clips){const c=KR.clips[ad];
   KLIP[ad]={sure:c.sure,n:c.n,tr:c.tr.map(([i,k,v])=>[i,k,k=='q'?Float32Array.from(coz16(v),x=>x/32767):cozF(v)])};}
@@ -1588,146 +1562,49 @@ function karistir(u){kem.forEach((b,i)=>{_v.copy(b.position);b.position.copy(onc
 const olc=()=>{kam.remove(vm);vm.position.set(0,0,0);vm.quaternion.identity();vm.scale.set(1,1,1);vm.updateMatrixWorld(true);};
 pozla('idle',0);olc();
 const KABZA=new THREE.Vector3(10.1,-19,-30);
-const govde=kemik('wpn_body'),sarjorK=kemik('mag');
-const govdeTers=govde.matrixWorld.clone().invert(),sarjorTers=sarjorK.matrixWorld.clone().invert();
-const SOL={u:kemik('l_upperarm'),d:kemik('l_forearm'),e:kemik('l_hand')},SAG={u:kemik('r_upperarm'),d:kemik('r_forearm'),e:kemik('r_hand')};
-const solRef=SOL.e.getWorldPosition(new THREE.Vector3()),sagRef=SAG.e.getWorldPosition(new THREE.Vector3()),sarjorRef=sarjorK.getWorldPosition(new THREE.Vector3());
+const govde=kemik('wpn_body');
+const govdeTers=govde.matrixWorld.clone().invert();
 kam.add(vm);
-// iki kemikli ters kinematik: eli hedefe götür, el açısını koru
-const S0=new THREE.Vector3(),E0=new THREE.Vector3(),W0=new THREE.Vector3(),T0=new THREE.Vector3();
-function dondur(kmk,q){const pq=kmk.parent.getWorldQuaternion(new THREE.Quaternion()),wq=kmk.getWorldQuaternion(new THREE.Quaternion());
-  kmk.quaternion.copy(pq.invert().multiply(q.clone().multiply(wq)));kmk.updateMatrixWorld(true);}
-function ik(kol,hedef){
-  kol.u.getWorldPosition(S0);kol.d.getWorldPosition(E0);kol.e.getWorldPosition(W0);
-  if(W0.distanceTo(hedef)<.05)return;
-  const elQ=kol.e.getWorldQuaternion(new THREE.Quaternion());
-  const a=S0.distanceTo(E0),b=E0.distanceTo(W0),d=Math.max(Math.abs(a-b)+.1,Math.min(a+b-.1,S0.distanceTo(hedef)));
-  const su=S0.clone().sub(E0).normalize(),we=W0.clone().sub(E0).normalize(),eksen=new THREE.Vector3().crossVectors(su,we).normalize();
-  const simdi=su.angleTo(we),olmali=Math.acos(Math.max(-1,Math.min(1,(a*a+b*b-d*d)/(2*a*b))));
-  dondur(kol.d,new THREE.Quaternion().setFromAxisAngle(eksen,olmali-simdi));
-  kol.e.getWorldPosition(W0);
-  dondur(kol.u,new THREE.Quaternion().setFromUnitVectors(W0.clone().sub(S0).normalize(),hedef.clone().sub(S0).normalize()));
-  const pq=kol.e.parent.getWorldQuaternion(new THREE.Quaternion());kol.e.quaternion.copy(pq.invert().multiply(elQ));kol.e.updateMatrixWorld(true);}
-
-// ---- silahlar kollarda ----
-let kopya=null,kopyaNo=-1,kopyaSarjor=null;
-function silahKopyasi(w){
-  if(kopyaNo===w)return;if(kopya)vm.remove(kopya);
-  const g=eller[w],ic=g.clone();ic.visible=true;ic.position.set(0,0,0);ic.rotation.set(0,0,0);ic.scale.set(1,1,1);
-  ic.traverse(c=>{c.visible=!c.userData.gizli;c.frustumCulled=false;});
-  kopya=new THREE.Group();kopya.matrixAutoUpdate=false;kopya.add(ic);kopya.userData.ic=ic;vm.add(kopya);kopyaNo=w;
-  kopyaSarjor=null;ic.traverse(c=>{if(c.userData.oynar&&SILAH[w].dolum=='sarjor')kopyaSarjor=c;});}
-function yansit(a,b){ // asıl modelin parça hareketlerini kopyaya aktar
-  for(let i=0;i<a.children.length&&i<b.children.length;i++){const x=a.children[i],y=b.children[i];
-    y.position.copy(x.position);y.quaternion.copy(x.quaternion);y.scale.copy(x.scale);y.visible=x.visible;yansit(x,y);}}
-const NISAN_H={0:1.45,1:1.95,2:.11,3:2.6,4:2.25};
-const tutusu=w=>{const t=TUTUS[w];return{s:t.s,kabza:new THREE.Vector3().fromArray(t.kabza),on:new THREE.Vector3().fromArray(t.on)};};
-
+// ---- KRT-41 kollarda ----
 let klip='idle',klipT=0,atisT=9,cekmeT=9,oncekiTepme=0,oncekiSilah=-1,havaT=9,havada=false,nisanU=0;
-const M=new THREE.Matrix4(),M2=new THREE.Matrix4();
 function kolGuncelle(dt){
-  const w=o.silah,s=SILAH[w],yakinMi=s.sinif=='yakin';
-  const goster=!ucuncu()&&!olu&&!eldeki&&!durbun;
-  vm.visible=goster;
-  if(w!==oncekiSilah){oncekiSilah=w;cekmeT=0;atisT=9;}
-  if(o.tepme>oncekiTepme+.3&&!yakinMi)atisT=0;oncekiTepme=o.tepme;
+  const w=o.silah,s=SILAH[w];
+  if(w!==oncekiSilah){oncekiSilah=w;cekmeT=0;atisT=9;nisanU=0;}
+  if(o.tepme>oncekiTepme+.3)atisT=0;oncekiTepme=o.tepme;
   atisT+=dt;cekmeT+=dt;havaT+=dt;klipT+=dt;
   const hava=o.y>1.7;if(hava!==havada){havada=hava;havaT=0;}
-  if(!goster){if(eller[w])eller[w].visible=!ucuncu()?false:!durbun;return;}
-  silahKopyasi(w);krtAg.visible=!!s.krt;
+  vm.visible=!!s.krt;
+  if(!s.krt){eller[w].visible=true;return;} // diğer silahlar eski hâliyle
+  eller[w].visible=false;
   // hangi animasyon
-  const dolu=o.dolum>0&&!yakinMi,p=dolu?1-o.dolum/s.dol:0;
-  const klipliDolum=dolu&&w!=5&&(w<6||s.dolum=='sarjor');
-  const nisanda=nisanAlma&&w!=5&&!yakinMi;
+  const dolu=o.dolum>0,p=dolu?1-o.dolum/s.dol:0,nisanda=nisanAlma;
   const yuruyor=!!(tus.KeyW||tus.KeyA||tus.KeyS||tus.KeyD||tus.ArrowUp||tus.ArrowDown||joy.x||joy.y);
   const kosuyor=yuruyor&&!!(tus.ShiftLeft||tus.ShiftRight||joy.kos);
   let ad,t,dongu=false;
-  if(klipliDolum){ad=o.mag[w]===0?'reloadFull':'reload';t=p*KLIP[ad].sure;}
+  if(dolu){ad=o.mag[w]===0?'reloadFull':'reload';t=p*KLIP[ad].sure;}
   else if(cekmeT<.6){ad='draw';t=cekmeT/.6*KLIP.draw.sure;}
-  else if(atisT<Math.min(.5,s.ara+.12)&&!yakinMi){ad=nisanda?'aimShoot':'shoot';t=atisT;}
+  else if(atisT<s.ara+.12){ad=nisanda?'aimShoot':'shoot';t=atisT;}
   else if(nisanda){ad='aim1dle';t=klipT;dongu=true;}
-  else if(havaT<.45&&!yakinMi){ad=havada?'jumpStart':'jumpEnd';t=havaT;}
-  else if(kosuyor&&!yakinMi){ad='sprint';t=klipT;dongu=true;}
+  else if(havaT<.45){ad=havada?'jumpStart':'jumpEnd';t=havaT;}
+  else if(kosuyor){ad='sprint';t=klipT;dongu=true;}
   else if(yuruyor){ad='walk';t=klipT;dongu=true;}
   else{ad='idle';t=klipT;dongu=true;}
   if(ad!==klip){sakla();gecis=0;klip=ad;if(dongu)klipT=t=0;}
   pozla(ad,t,dongu);
   if(gecis<1){gecis=Math.min(1,gecis+dt/(ad=='shoot'||ad=='aimShoot'?.04:.16));karistir(gecis);}
-  // tek elli aletlerde sol kol görünmesin
-  const tekEl=yakinMi&&s.stil!='indir'||s.sinif=='tabanca'&&false;
-  if(tekEl)SOL.u.scale.setScalar(.001);
-  olc();
-  // silahı elin içine yerleştir
-  const tt=tutusu(w);
-  M.copy(govde.matrixWorld).multiply(govdeTers); // kabzanın referanstan bu yana hareketi
-  if(w==5){kopya.visible=false;}
-  else{kopya.visible=true;kopya.userData.ic.visible=!s.krt;
-    M2.makeTranslation(KABZA.x,KABZA.y,KABZA.z).premultiply(M);
-    if(yakinMi)M2.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(.95,.25,-.15)));
-    M2.multiply(new THREE.Matrix4().makeScale(tt.s*100,tt.s*100,tt.s*100)).multiply(new THREE.Matrix4().makeTranslation(-tt.kabza.x,-tt.kabza.y,-tt.kabza.z));
-    kopya.matrix.copy(M2);yansit(eller[w],kopya.userData.ic);
-    // şarjör, dosyadaki şarjör kemiğiyle birlikte hareket eder
-    if(kopyaSarjor&&klipliDolum){const fark=govde.matrixWorld.clone().multiply(govdeTers).invert().multiply(sarjorK.matrixWorld.clone().multiply(sarjorTers));
-      const taban=new THREE.Matrix4().makeTranslation(KABZA.x,KABZA.y,KABZA.z).multiply(new THREE.Matrix4().makeScale(100,100,100));
-      const yerel=taban.clone().invert().multiply(fark).multiply(taban);
-      const ev=eller[w].userData.sarjor.userData.ev;
-      new THREE.Matrix4().makeTranslation(ev.x,ev.y,ev.z).premultiply(yerel).decompose(kopyaSarjor.position,kopyaSarjor.quaternion,kopyaSarjor.scale);
-      kopyaSarjor.visible=true;}
-    kopya.updateMatrixWorld(true);}
-  // sol el: silahın ön tutuş noktasına
-  const nokta=v=>w==5?null:v.clone().applyMatrix4(kopya.matrix);
-  if(w!=5){
-    const ref=solRef.clone().applyMatrix4(M);
-    const on=s.sinif=='tabanca'?nokta(tt.kabza).add(new THREE.Vector3(-3,-1.5,-1)):nokta(tt.on).add(new THREE.Vector3(-4.5,-3,0));
-    let delta=on.sub(ref);
-    if(klipliDolum){const mg=s.sinif=='tabanca'?nokta(tt.kabza).add(new THREE.Vector3(0,-6,0)):ref.clone().add(delta);
-      const uzak=mg.sub(sarjorRef.clone().applyMatrix4(M)),u=yumusak(0,.15,p)*(1-yumusak(.82,1,p));delta.lerp(uzak,u);}
-    else if(dolu){const f=kopya.userData.ic.children.find(c=>c.userData.gizli&&c.visible);
-      if(f){const h=f.position.clone().applyMatrix4(kopya.matrix).add(new THREE.Vector3(-3,-3,0));delta=h.sub(SOL.e.getWorldPosition(new THREE.Vector3()));}}
-    if(!tekEl)ik(SOL,SOL.e.getWorldPosition(new THREE.Vector3()).add(delta));
-  }
-  kam.add(vm);
+  olc();kam.add(vm); // namlu ucu için kemik matrisleri (kol uzayında)
   // ekran yerleşimi: kol kamerasının görüş açısı ayrı
   nisanU+=((nisanda?1:0)-nisanU)*Math.min(1,dt*14);
-  const fov=karis(kam.aspect<1?92:60,s.krt?40:kam.aspect<1?58:46,nisanU),k=Math.tan(kam.fov*Math.PI/360)/Math.tan(fov*Math.PI/360);
-  vm.scale.set(.01*k,.01*k,.01);vm.position.set(0,0,0);vm.quaternion.identity();
-  // fişek/toplu/çifte/sürgü ve yakın dövüş hareketleri tüm kola uygulanır
-  const elle=yakinMi||(dolu&&!klipliDolum)||(s.surgu&&atisP<s.ara);
-  if(elle&&w!=5){const g=eller[w],r=REF[w];
-    const rx=g.rotation.x-(yakinMi?.95:0),ry=g.rotation.y-(yakinMi?.3:0),rz=g.rotation.z-(yakinMi?-.2:0);
-    vm.quaternion.setFromEuler(new THREE.Euler(rx*.75,ry*.75,rz*.75));
-    const dar=kam.aspect<1?.6:1,pivot=new THREE.Vector3(KABZA.x*.01*k,KABZA.y*.01*k,KABZA.z*.01);
-    vm.position.copy(pivot).sub(pivot.clone().applyQuaternion(vm.quaternion)).add(new THREE.Vector3((g.position.x-r[0]*dar)*.9,(g.position.y-r[1])*.9,g.position.z-r[2]));}
-  if(w==5){ // fitilli tüfek: eller tüfeğin üstünde
-    const g=eller[5];kam.updateMatrixWorld(true);vm.updateMatrixWorld(true);
-    const yer=a=>g.localToWorld(new THREE.Vector3().fromArray(a));
-    const solH=paketOzel()||yer(TUTUS[5].on);
-    for(const [kol,h] of [[SAG,yer(TUTUS[5].kabza)],[SOL,solH]]){const yerel=vm.worldToLocal(h.clone());olc();ik(kol,yerel.add(new THREE.Vector3(kol==SOL?-3:2,-4,3)));kam.add(vm);
-      vm.scale.set(.01*k,.01*k,.01);vm.updateMatrixWorld(true);}
-    g.visible=true;return;}
-  // nişangahı ekranın ortasına hizala
-  if(s.sinif=='tabanca')vm.position.y+=.025*(1-nisanU);
-  if(kam.aspect<1){vm.position.y-=.025*(1-nisanU);vm.position.x+=.012*(1-nisanU);} // dik ekran
-  // KRT-41'in nişan animasyonu kendi nişangahını zaten ortalar
-  if(nisanU>.001&&!s.krt){kam.updateMatrixWorld(true);vm.updateMatrixWorld(true);
-    const nh=(w>=6?s.nisan:NISAN_H[w]||0);
-    const arka=kopya.localToWorld(new THREE.Vector3(tt.kabza.x,w>=6?nh:nh,tt.kabza.z)),on=kopya.localToWorld(new THREE.Vector3(tt.kabza.x,nh,tt.kabza.z-1));
-    kam.worldToLocal(arka);kam.worldToLocal(on);
-    const yon=on.sub(arka).normalize(),q=new THREE.Quaternion().setFromUnitVectors(yon,new THREE.Vector3(0,0,-1));
-    q.slerp(new THREE.Quaternion(),1-nisanU);vm.quaternion.premultiply(q);vm.position.applyQuaternion(q);
-    kam.updateMatrixWorld(true);vm.updateMatrixWorld(true);
-    const g2=kopya.localToWorld(new THREE.Vector3(tt.kabza.x,nh,tt.kabza.z));kam.worldToLocal(g2);
-    const hedefZ=s.sinif=='tabanca'?g2.z:w==2?-.45:-.26;
-    vm.position.x-=g2.x*nisanU;vm.position.y-=(g2.y+.004)*nisanU;vm.position.z+=(hedefZ-g2.z)*nisanU;}
-  if(s.krt)vm.position.y-=.017*nisanU; // hedef, optiğin hemen üstünde kalsın
-  eller[w].visible=false;
+  const dik=kam.aspect<1,fov=karis(dik?92:60,40,nisanU),k=Math.tan(kam.fov*Math.PI/360)/Math.tan(fov*Math.PI/360);
+  vm.scale.set(.01*k,.01*k,.01);
+  vm.position.set(dik?.012*(1-nisanU):0,(dik?-.025*(1-nisanU):0)-.017*nisanU,0); // nişanda hedef optiğin hemen üstünde
 }
-function paketOzel(){if(o.dolum<=0)return null;if(fisek.visible)return fisek.getWorldPosition(new THREE.Vector3());
-  if(misket.visible)return bilye.getWorldPosition(new THREE.Vector3());return null;}
-const oncekiEfekt=efektler;efektler=function(dt){oncekiEfekt(dt);if(vm.visible&&o.silah!=5)eller[o.silah].visible=false;};
+const oncekiEfekt=efektler;efektler=function(dt){oncekiEfekt(dt);if(vm.visible)eller[o.silah].visible=false;};
 // namlu ucu 1. şahısta koldaki silahtan hesaplanır
 const eskiNamlu=namluUcu;
-namluUcu=function(){if(vm.visible&&kopya&&kopya.visible&&kopyaNo===o.silah){kam.updateMatrixWorld(true);vm.updateMatrixWorld(true);return kopya.localToWorld(new THREE.Vector3().fromArray(NAMLU[o.silah]));}return eskiNamlu();};
+namluUcu=function(){if(!vm.visible)return eskiNamlu();
+  const yerel=new THREE.Vector3().fromArray(NAMLU[o.silah]).multiplyScalar(100).add(KABZA).applyMatrix4(new THREE.Matrix4().copy(govde.matrixWorld).multiply(govdeTers));
+  kam.updateMatrixWorld(true);vm.updateMatrixWorld(true);return vm.localToWorld(yerel);};
 const oncekiKamera=kameraKur;let sonAn=performance.now();
 kameraKur=function(){oncekiKamera();const an=performance.now(),dt=Math.min(.05,(an-sonAn)/1000);sonAn=an;
   if(ucuncu()||olu||eldeki||durbun){vm.visible=false;if(!olu&&!eldeki)eller[o.silah].visible=!durbun;oncekiSilah=ucuncu()?-1:oncekiSilah;return;}
