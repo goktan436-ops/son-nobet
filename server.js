@@ -16,7 +16,8 @@ const SILAH = [
   { ad: 'Pompalı', hasar: 18, ara: .8, boy: 6, dol: 1.9, sacma: 9 },
   { ad: 'Dragunov', hasar: 120, ara: .85, boy: 10, dol: 2.6, sacma: 1 },
   { ad: 'Desert Eagle', hasar: 75, ara: .42, boy: 7, dol: 2.0, sacma: 1 },
-  { ad: 'Fitilli Tüfek', hasar: 150, ara: 8, boy: 1, dol: 8.5, sacma: 1 }];
+  { ad: 'Fitilli Tüfek', hasar: 150, ara: 8, boy: 1, dol: 8.5, sacma: 1 },
+  ...require('./silah-veri').PAKET_VERI];
 
 const oyuncular = new Map(); // id -> oyuncu
 const hurdalar = new Map();  // id -> {x,z}
@@ -56,7 +57,8 @@ function gecmisKonum(p, an) {
 function vur(atan, hedef, hasar, silah, kafa) {
   if (hedef.olu || Date.now() < hedef.koruma) return;
   hedef.can -= hasar;
-  gonder(atan.ws, { t: 'isabet', kafa });
+  gonder(atan.ws, { t: 'isabet', kafa, hasar });
+  herkese({ t: 'sars', id: hedef.id });
   if (hedef.can > 0) { gonder(hedef.ws, { t: 'can', can: hedef.can }); return; }
   hedef.can = 0; hedef.olu = true; hedef.olum++; atan.kill++;
   elindekiniBirak(hedef);
@@ -104,7 +106,7 @@ function atis(p, m) {
     }
     son.push([+(bas.x + d.x * en).toFixed(2), +(bas.y + d.y * en).toFixed(2), +(bas.z + d.z * en).toFixed(2)]);
     if (hedef) { const h = hasarlar.get(hedef) || { h: 0, kafa: false }; h.h += Math.round(s.hasar * (kafa ? 1.7 : 1)); h.kafa = h.kafa || kafa; hasarlar.set(hedef, h); }
-    else if (varil >= 0) varilVur(varil, m.w === 3 || m.w === 4 ? 3 : 1);
+    else if (varil >= 0) varilVur(varil, s.hasar >= 70 ? 3 : 1);
   }
   const paket = JSON.stringify({ t: 'atis', id: p.id, w: m.w, son });
   for (const q of oyuncular.values()) if (q !== p && q.ws.readyState === 1 && Math.hypot(q.x - p.x, q.z - p.z) < 700) q.ws.send(paket);
@@ -127,8 +129,25 @@ const isle = {
     p.pay -= yol;
     p.x = m.x; p.y = m.y; p.z = m.z; p.yaw = m.yaw; p.pit = Math.max(-1.3, Math.min(1.3, m.pit));
     if (Number.isInteger(m.w) && SILAH[m.w]) p.w = m.w;
+    p.dolduruyor = !!m.r;
   },
   atis,
+  vurus(p, m) { // yakın dövüş: menzil ve yön sunucuda denetlenir
+    const s = SILAH[m.w], now = Date.now();
+    if (!s || s.sinif !== 'yakin' || p.olu || p.el || !sayi(m.yaw) || now - (p.vurusT || 0) < s.ara * 800) return;
+    p.vurusT = now; p.koruma = 0;
+    const sn = Math.sin(m.yaw), cs = Math.cos(m.yaw);
+    const uzaklik = (x, z, r) => { const dx = x - p.x, dz = z - p.z, l = Math.hypot(dx, dz); return l < s.menzil + r && (-sn * dx - cs * dz) / (l || 1) > .4 ? l : Infinity; };
+    let hedef = null, en = Infinity;
+    for (const q of oyuncular.values()) {
+      if (q === p || q.olu || Math.abs(q.y - p.y) > 1.6) continue;
+      const l = uzaklik(q.x, q.z, .6); if (l < en && W.agacaCarpma(p, { x: (q.x - p.x) / (l || 1), y: 0, z: (q.z - p.z) / (l || 1) }, l) >= l) { en = l; hedef = q; }
+    }
+    herkese({ t: 'atis', id: p.id, w: m.w, son: [] });
+    if (hedef) return vur(p, hedef, s.hasar, m.w, false);
+    const i = W.variller.findIndex(v => !v.kirik && uzaklik(v.x, v.z, W.VR) < Infinity);
+    if (i >= 0) varilVur(i, s.hasar >= 50 ? 2 : 1);
+  },
   al(p, m) {
     const h = hurdalar.get(m.id);
     if (!h || p.olu || p.el || Math.hypot(h.x - p.x, h.z - p.z) > 4.5) return;
@@ -169,6 +188,11 @@ function katil(ws, m) {
 }
 
 const SAYFA = path.join(__dirname, 'index.html');
+const EKLER = {};
+for (const ad of ['silah-veri.js', 'silah-model.js']) {
+  const ham = fs.readFileSync(path.join(__dirname, ad));
+  EKLER['/' + ad] = [ham, require('zlib').gzipSync(ham)];
+}
 const web = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/api/servers') {
@@ -183,6 +207,11 @@ const web = http.createServer((req, res) => {
   if (Object.prototype.hasOwnProperty.call(DOSYA, url)) {
     res.writeHead(200, { 'Content-Type': DOSYA[url] });
     return fs.createReadStream(path.join(__dirname, url.slice(1))).pipe(res);
+  }
+  if (EKLER[url]) {
+    const gz = /gzip/.test(req.headers['accept-encoding'] || '');
+    res.writeHead(200, Object.assign({ 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' }, gz && { 'Content-Encoding': 'gzip' }));
+    return res.end(EKLER[url][gz ? 1 : 0]);
   }
   if (url === '/gizlilik') {
     const posta = String(process.env.ILETISIM || '').replace(/[<>&"]/g, '');
@@ -225,7 +254,7 @@ setInterval(() => {
   const now = Date.now(), l = [];
   for (const p of oyuncular.values()) {
     p.gecmis.push({ t: now, x: p.x, y: p.y, z: p.z }); while (p.gecmis.length > 16) p.gecmis.shift();
-    l.push([p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pit.toFixed(2), p.w, (p.olu ? 1 : 0) | (p.el ? 2 : 0)]);
+    l.push([p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pit.toFixed(2), p.w, (p.olu ? 1 : 0) | (p.el ? 2 : 0) | (p.dolduruyor ? 4 : 0)]);
   }
   if (l.length) herkese({ t: 'durum', s: now, l });
 }, TICK);
