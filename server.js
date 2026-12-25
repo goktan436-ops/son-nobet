@@ -7,7 +7,7 @@ const W = require('./world');
 
 const PORT = +process.env.PORT || 3000;
 const AD = process.env.SERVER_NAME || 'Son Nöbet #1';
-const MAX = Math.max(1, +process.env.MAX_PLAYERS || 50);
+const MAX = Math.max(1, +process.env.MAX_PLAYERS || 100);
 const GOZ = 1.65, TICK = 1000 / 15;
 // istemcideki SILAH tablosuyla aynı sıra: MK23, MAC-10, Pompalı, Dragunov, Desert Eagle, Fitilli
 const SILAH = [
@@ -36,14 +36,64 @@ const YAPI_DOSYA = process.env.YAPI_DOSYA || path.join(__dirname, 'yapi.json');
 const BASLANGIC = 1000, KISI_SINIRI = 250, TOPLAM_SINIR = 2500;
 const kasalar = new Map(); // sahip -> malzeme
 let sonYapi = 0, degisti = false;
-try {
-  const v = JSON.parse(fs.readFileSync(YAPI_DOSYA, 'utf8'));
-  for (const p of v.yapilar) { yapilar.ekle(p); sonYapi = Math.max(sonYapi, p.id); }
-  for (const [k, n] of v.kasalar) kasalar.set(k, n);
-} catch (e) { /* ilk açılış */ }
 const acikHal = p => ({ id: p.id, tip: p.tip, i: p.i, j: p.j, k: p.k, e: p.e, r: p.r, m: p.m, can: p.can, acik: p.acik, s: p.s });
-const kaydet = () => { if (!degisti) return; degisti = false; fs.writeFile(YAPI_DOSYA, JSON.stringify({ yapilar: [...yapilar.hepsi.values()].map(acikHal), kasalar: [...kasalar] }), () => {}); };
-setInterval(kaydet, 20000);
+
+// ---- kalıcı kayıt: Upstash ayarlıysa orada, değilse dosyada ----
+const DB_URL = process.env.UPSTASH_REDIS_REST_URL, DB_SIFRE = process.env.UPSTASH_REDIS_REST_TOKEN, DB = !!(DB_URL && DB_SIFRE);
+const DB_ANAHTAR = 'sonnobet:yapi';
+let yuklendi = false;
+async function dbKomut(komut) {
+  const r = await fetch(DB_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + DB_SIFRE }, body: JSON.stringify(komut), signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error('veritabanı ' + r.status);
+  return (await r.json()).result;
+}
+// ---- wipe: varsayılan 30 günde bir, 20:00 (Türkiye) ----
+const WIPE_MS = Math.max(0, Number(process.env.WIPE_GUN ?? 30) || 0) * 86400000;
+const siradakiWipe = () => WIPE_MS ? new Date(Date.now() + WIPE_MS).setUTCHours(17, 0, 0, 0) : 0;
+let wipeZamani = siradakiWipe();
+function uygula(v) {
+  if (!v) { degisti = true; return; }
+  for (const p of v.yapilar) { p.can = Math.min(p.can, Y.SEVIYE[p.m].can); yapilar.ekle(p); sonYapi = Math.max(sonYapi, p.id); }
+  for (const [k, n] of v.kasalar) kasalar.set(k, n);
+  if (WIPE_MS && v.wipe) wipeZamani = Math.min(v.wipe, siradakiWipe()); else degisti = true;
+}
+async function yukle() {
+  try {
+    let ham = null;
+    if (DB) ham = await dbKomut(['GET', DB_ANAHTAR]);
+    else try { ham = fs.readFileSync(YAPI_DOSYA, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    uygula(ham ? JSON.parse(ham) : null);
+    yuklendi = true;
+    console.log(`Kayıt: ${DB ? 'veritabanı' : 'dosya'}, ${yapilar.hepsi.size} parça` + (wipeZamani ? `, sıradaki wipe ${new Date(wipeZamani).toISOString()}` : ''));
+  } catch (e) { console.log('Kayıt yüklenemedi:', e.message); }
+}
+// yüklenmeden asla kaydetme: boş dünya eski kaydın üstüne yazılmasın
+async function kaydet() {
+  if (!degisti || !yuklendi) return;
+  degisti = false;
+  const veri = JSON.stringify({ yapilar: [...yapilar.hepsi.values()].map(acikHal), kasalar: [...kasalar], wipe: wipeZamani });
+  try { if (DB) await dbKomut(['SET', DB_ANAHTAR, veri]); else await fs.promises.writeFile(YAPI_DOSYA, veri); }
+  catch (e) { degisti = true; console.log('Kayıt yazılamadı:', e.message); }
+}
+setInterval(kaydet, DB ? 60000 : 20000);
+for (const s of ['SIGTERM', 'SIGINT']) process.once(s, () => kaydet().finally(() => process.exit(0)));
+function wipeYap() {
+  yapilar.temizle(); kasalar.clear(); wipeZamani = siradakiWipe(); degisti = true;
+  herkese({ t: 'yapitemiz' });
+  for (const p of oyuncular.values()) { kasalar.set(p.s, BASLANGIC); gonder(p.ws, { t: 'malzeme', n: BASLANGIC, fark: 0 }); }
+  herkese({ t: 'wipe', kalan: wipeZamani ? wipeZamani - Date.now() : 0 });
+  herkese({ t: 'bilgi', yazi: 'WIPE yapıldı: evler ve malzemeler sıfırlandı' });
+  kaydet();
+}
+let oncekiKalan = Infinity;
+setInterval(() => {
+  if (!yuklendi || !wipeZamani) return;
+  const kalan = wipeZamani - Date.now();
+  if (kalan <= 0) { wipeYap(); oncekiKalan = Infinity; return; }
+  for (const [ms, yazi] of [[86400000, '1 gün'], [3600000, '1 saat'], [600000, '10 dakika'], [60000, '1 dakika']])
+    if (oncekiKalan > ms && kalan <= ms) herkese({ t: 'bilgi', yazi: 'Wipe\'a ' + yazi + ' kaldı' });
+  oncekiKalan = kalan;
+}, 1000);
 // duvarlar mermiyi, roketi ve görüşü keser
 const agacIsini = W.agacaCarpma;
 W.agacaCarpma = (bas, d, en) => yapilar.isin(bas, d, agacIsini(bas, d, en)).m;
@@ -69,6 +119,7 @@ const engelli = (x, z, b) => {
 };
 function yap(p, m) {
   if (p.olu || p.el || Date.now() - (p.yapT || 0) < 250) return;
+  if (!yuklendi) return yapiUyar(p, 'Kayıtlar yükleniyor, biraz bekle');
   const q = { tip: String(m.tip), i: m.i, j: m.j, k: m.k };
   if (Y.KENAR[q.tip] || q.tip === 'kapi') q.e = m.e;
   if (q.tip === 'merdiven') q.r = m.r;
@@ -120,7 +171,7 @@ function insaMod(p, m) { p.insa = !!m.a; }
 function yapiPatlama(r, T, dogrudan) {
   for (const q of [...yapilar.hepsi.values()]) {
     const u = q === dogrudan ? 0 : Y.uzaklik(q, r.x, r.y, r.z); if (u > T.cap * .6) continue;
-    yapiHasar(q, T.hasar * Y.SEVIYE[q.m].roket * (1 - .7 * u / (T.cap * .6)));
+    yapiHasar(q, T.duvar * (1 - .7 * u / (T.cap * .6)));
   }
 }
 function siperde(x, y, z, q) {
@@ -265,7 +316,6 @@ function atis(p, m) {
     son.push([+(bas.x + d.x * en).toFixed(2), +(bas.y + d.y * en).toFixed(2), +(bas.z + d.z * en).toFixed(2)]);
     if (hedef) { const h = hasarlar.get(hedef) || { h: 0, kafa: false }; h.h += Math.round(s.hasar * (kafa ? 1.7 : 1)); h.kafa = h.kafa || kafa; hasarlar.set(hedef, h); }
     else if (varil >= 0) varilVur(varil, s.hasar >= 70 ? 3 : 1, p);
-    else { const v2 = yapilar.isin(bas, d, en + .02).p; if (v2) yapiHasar(v2, s.hasar * Y.SEVIYE[v2.m].mermi); }
   }
   const paket = JSON.stringify({ t: 'atis', id: p.id, w: m.w, son });
   for (const q of oyuncular.values()) if (q !== p && q.ws.readyState === 1 && Math.hypot(q.x - p.x, q.z - p.z) < 700) q.ws.send(paket);
@@ -348,6 +398,7 @@ function komut(p, yazi) {
   }
   if (!p.admin) return bildir('Bilinmeyen komut');
   if (k === 'temizle') { yapilar.temizle(); degisti = true; herkese({ t: 'yapitemiz' }); return bildir('Tüm yapılar silindi'); }
+  if (k === 'wipe') { if (ad !== 'onay') return bildir('Evler ve malzemeler silinecek. Emin isen: /wipe onay'); if (!yuklendi) return bildir('Kayıtlar henüz yüklenmedi'); wipeYap(); return bildir('Wipe tamam'); }
   if (k === 'affet') { yasakli.clear(); return bildir('Yasaklar kaldırıldı'); }
   if (k !== 'at' && k !== 'yasakla') return bildir('Bilinmeyen komut');
   const h = [...oyuncular.values()].find(q => q.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr'));
@@ -369,7 +420,7 @@ function katil(ws, m) {
   oyuncular.set(p.id, p);
   gonder(ws, {
     yapilar: [...yapilar.hepsi.values()].map(acikHal), ben: p.s, malzeme: kasalar.get(p.s),
-    t: 'hosgeldin', id: p.id, ad, sunucu: AD, saat: Date.now(),
+    t: 'hosgeldin', id: p.id, ad, sunucu: AD, saat: Date.now(), wipeKalan: wipeZamani ? Math.max(0, wipeZamani - Date.now()) : 0,
     variller: W.variller.flatMap((v, i) => v.kirik ? [i] : []),
     hurdalar: [...hurdalar].map(([id, h]) => [id, h.x, h.z])
   });
@@ -392,8 +443,10 @@ const web = http.createServer((req, res) => {
     return res.end(JSON.stringify([{ ad: AD, oyuncu: oyuncular.size, max: MAX }]));
   }
   if (url === '/' || url === '/index.html') {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-    return fs.createReadStream(SAYFA).pipe(res);
+    const zip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...(zip && { 'Content-Encoding': 'gzip' }) });
+    if (!zip) return fs.createReadStream(SAYFA).pipe(res);
+    return fs.createReadStream(SAYFA).pipe(require('zlib').createGzip()).pipe(res);
   }
   const DOSYA = { '/manifest.webmanifest': 'application/manifest+json', '/icon-192.png': 'image/png', '/icon-512.png': 'image/png' };
   if (Object.prototype.hasOwnProperty.call(DOSYA, url)) {
@@ -448,19 +501,48 @@ wss.on('connection', (ws, req) => {
   });
 });
 
+// kalabalıkta: yakın her karede, orta saniyede 5, uzak saniyede 1 kez gönderilir
+let kare = 0;
+function durumGonder(now, l) {
+  if (l.length <= 30) return herkese({ t: 'durum', s: now, l });
+  kare++;
+  const yazi = l.map(e => JSON.stringify(e));
+  for (const p of oyuncular.values()) {
+    if (p.ws.readyState !== 1 || p.ws.bufferedAmount > 65536) continue;
+    const sec = [];
+    for (let i = 0; i < l.length; i++) {
+      const u = (l[i][1] - p.x) ** 2 + (l[i][3] - p.z) ** 2, ara = u < 90 * 90 ? 1 : u < 300 * 300 ? 3 : 15;
+      if ((kare + l[i][0]) % ara === 0) sec.push(yazi[i]);
+    }
+    if (sec.length) p.ws.send(`{"t":"durum","s":${now},"l":[${sec.join(',')}]}`);
+  }
+}
 setInterval(() => {
   const now = Date.now(), l = [];
   for (const p of oyuncular.values()) {
     p.gecmis.push({ t: now, x: p.x, y: p.y, z: p.z }); while (p.gecmis.length > 16) p.gecmis.shift();
     l.push([p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), +p.pit.toFixed(2), p.w, (p.olu ? 1 : 0) | (p.el ? 2 : 0) | (p.dolduruyor ? 4 : 0) | (p.insa ? 8 : 0)]);
   }
-  if (l.length) herkese({ t: 'durum', s: now, l });
+  if (l.length) durumGonder(now, l);
 }, TICK);
 setInterval(() => { for (const ws of wss.clients) { if (!ws.canli) { ws.terminate(); continue; } ws.canli = false; ws.ping(); } }, 15000);
 
-web.listen(PORT, () => {
+async function baslat() {
+  for (let i = 0; i < 3 && !yuklendi; i++) { if (i) await new Promise(r => setTimeout(r, 2000)); await yukle(); }
+  if (!yuklendi) { // oyun yine açılır, inşaat kayıt gelene kadar kapalı kalır
+    const dene = setInterval(async () => {
+      await yukle(); if (!yuklendi) return; clearInterval(dene);
+      for (const p of yapilar.hepsi.values()) herkese({ t: 'yapiekle', y: acikHal(p), id: 0 });
+      for (const p of oyuncular.values()) { if (!kasalar.has(p.s)) kasalar.set(p.s, BASLANGIC); gonder(p.ws, { t: 'malzeme', n: kasalar.get(p.s), fark: 0 }); }
+      herkese({ t: 'wipe', kalan: wipeZamani ? Math.max(0, wipeZamani - Date.now()) : 0 });
+    }, 30000);
+  }
+  dinle();
+}
+const dinle = () => web.listen(PORT, () => {
   console.log(`${AD} çalışıyor (en fazla ${MAX} oyuncu)`);
   console.log(`Bu bilgisayardan:  http://localhost:${PORT}`);
   for (const list of Object.values(require('os').networkInterfaces()))
     for (const a of list) if (a.family === 'IPv4' && !a.internal) console.log(`Aynı ağdan:        http://${a.address}:${PORT}`);
 });
+baslat();

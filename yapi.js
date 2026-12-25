@@ -5,7 +5,7 @@
     zemin: { ad: 'Zemin', maliyet: 50 }, duvar: { ad: 'Duvar', maliyet: 40 }, pencere: { ad: 'Pencere', maliyet: 40 },
     bosluk: { ad: 'Kapı Boşluğu', maliyet: 35 }, kapi: { ad: 'Kapı', maliyet: 60 }, merdiven: { ad: 'Merdiven', maliyet: 60 }, direk: { ad: 'Direk', maliyet: 10 }
   };
-  const SEVIYE = [{ ad: 'Ahşap', can: 250, carpan: 1, mermi: .3, roket: 2.5 }, { ad: 'Taş', can: 550, carpan: 2, mermi: .12, roket: 1.6 }, { ad: 'Metal', can: 1000, carpan: 4, mermi: .05, roket: 1 }];
+  const SEVIYE = [{ ad: 'Ahşap', can: 200, carpan: 1 }, { ad: 'Taş', can: 500, carpan: 2 }, { ad: 'Metal', can: 1000, carpan: 4 }];
   const KENAR = { duvar: 1, pencere: 1, bosluk: 1 };
   const yuva = p => KENAR[p.tip] ? `e,${p.i},${p.j},${p.k},${p.e}` : p.tip === 'kapi' ? `k,${p.i},${p.j},${p.k},${p.e}` : `${p.tip},${p.i},${p.j},${p.k}`;
   const maliyet = (tip, m) => TIP[tip].maliyet * SEVIYE[m || 0].carpan;
