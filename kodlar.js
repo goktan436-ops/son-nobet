@@ -1,5 +1,6 @@
 // Lobi kodlarının yalnızca özetleri (kodların kendisi burada yok). Her kod ilk kullanan cihaza bağlanır.
 module.exports = {
+  'dc017a21c670dba085fd27ef9c5f81f670514e137c53d51df2a67891ebfa502b': 'admin',
   'b3b43fd5a71465c69c1235231ea540e24f2e406760a93ab5c5d932c37203838e': 'admin',
   '1fae58b1e76f75fdd49ee2088d628aa19dd53d457c9a4f8af140e1eeb80089fe': 'admin',
   'a9dbc91facd2e53fb9440a5bd641bc315b19727f7f12fac26be5fc8e81d11b26': 'admin',
