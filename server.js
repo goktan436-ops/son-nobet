@@ -418,7 +418,7 @@ function katil(ws, m) {
   let ad = String(m.ad || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || 'Oyuncu';
   const kullanilan = new Set([...oyuncular.values()].map(p => p.ad));
   for (let i = 2, kok = ad; kullanilan.has(ad); i++) ad = kok + ' ' + i;
-  const p = { id: ++sonId, ws, ikili: m.v === 2, ip: ws.ip, ad, yaw: 0, pit: 0, w: 0, kill: 0, olum: 0, el: false, sira: 0 };
+  const p = { id: ++sonId, ws, ikili: m.v === 2, etkin: Date.now(), ip: ws.ip, ad, yaw: 0, pit: 0, w: 0, kill: 0, olum: 0, el: false, sira: 0 };
   const anahtar = typeof m.anahtar === 'string' && /^[a-z0-9]{8,40}$/.test(m.anahtar) ? m.anahtar : crypto.randomBytes(12).toString('hex');
   p.s = crypto.createHash('sha1').update(anahtar).digest('hex').slice(0, 10);
   if (!kasalar.has(p.s)) kasalar.set(p.s, BASLANGIC);
@@ -437,7 +437,9 @@ function katil(ws, m) {
 
 const SAYFA = path.join(__dirname, 'index.html');
 const etiket = veri => 'W/"' + crypto.createHash('sha1').update(veri).digest('hex').slice(0, 16) + '"';
-const SAYFA_HAM = fs.readFileSync(SAYFA), SAYFA_ZIP = require('zlib').gzipSync(SAYFA_HAM), SAYFA_ETIKET = etiket(SAYFA_HAM);
+// OYUN_SUNUCU ayarlıysa sayfa buradan açılır ama oyun o adresteki sunucuda oynanır
+const DIS = (process.env.OYUN_SUNUCU || '').trim().replace(/[^\w.:/-]/g, '');
+const SAYFA_HAM = DIS ? Buffer.from(fs.readFileSync(SAYFA, 'utf8').replace('<script', () => `<script>window.OYUN_SUNUCU=${JSON.stringify(DIS)}</script>\n<script`)) : fs.readFileSync(SAYFA), SAYFA_ZIP = require('zlib').gzipSync(SAYFA_HAM), SAYFA_ETIKET = etiket(SAYFA_HAM);
 const EKLER = {};
 function dosyaVer(req, res, tur, ham, zipli, etag) {
   const baslik = { 'Content-Type': tur, 'Cache-Control': 'no-cache', ETag: etag };
@@ -480,6 +482,21 @@ const web = http.createServer((req, res) => {
   res.writeHead(404); res.end();
 });
 
+// hareketsiz kalanlar yer ve trafik tutmasın: AFK_DK dakika (0 = kapalı)
+const AFK_MS = Math.max(0, Number(process.env.AFK_DK ?? 10) || 0) * 60000;
+function hareketIzi(p, m) {
+  if (m.t === 'konum') { // konum sürekli gelir; yalnızca gerçekten değişince say
+    const iz = [m.x, m.z, m.yaw, m.pit].join();
+    if (iz === p.iz) return;
+    p.iz = iz;
+  }
+  p.etkin = Date.now();
+}
+if (AFK_MS) setInterval(() => {
+  for (const p of oyuncular.values()) if (Date.now() - p.etkin > AFK_MS) {
+    gonder(p.ws, { t: 'atildi', yazi: 'Uzun süre hareketsiz kaldığın için sunucudan çıkarıldın' }); p.ws.close();
+  }
+}, Math.min(10000, AFK_MS / 2));
 const wss = new WebSocketServer({ server: web, path: '/ws', maxPayload: 4096, perMessageDeflate: false });
 wss.on('connection', (ws, req) => {
   // Render gibi vekil sunucu arkasında gerçek adres bu başlıkta gelir
@@ -496,7 +513,7 @@ wss.on('connection', (ws, req) => {
     let m; try { m = JSON.parse(veri); } catch (e) { return; }
     if (!m || typeof m.t !== 'string') return;
     if (!p) { if (m.t === 'katil') p = katil(ws, m); return; }
-    if (Object.prototype.hasOwnProperty.call(isle, m.t)) isle[m.t](p, m);
+    if (Object.prototype.hasOwnProperty.call(isle, m.t)) { hareketIzi(p, m); isle[m.t](p, m); }
   });
   ws.on('close', () => {
     clearTimeout(bekleme);

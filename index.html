@@ -1140,6 +1140,7 @@ $('kosulKabul').checked=oku('sonNobetKosul')=='1';
 $('oyuncuAdi').value=oku('sonNobetAd')||'Oyuncu'+(100+Math.random()*900|0);
 $('adresKutu').hidden=!dosyadan;$('adres').value=oku('sonNobetAdres')||'localhost:3000';
 function adresler(){
+  if(window.OYUN_SUNUCU){const h=window.OYUN_SUNUCU.replace(/^https?:\/\//,'').replace(/\/.*$/,'');return{api:'https://'+h+'/api/servers',ws:'wss://'+h+'/ws'};}
   if(!dosyadan)return{api:'/api/servers',ws:(location.protocol=='https:'?'wss://':'ws://')+location.host+'/ws'};
   const a=$('adres').value.trim(),guvenli=/^(https|wss):/.test(a),h=a.replace(/^\w+:\/\//,'').replace(/\/.*$/,'');
   return{api:(guvenli?'https://':'http://')+h+'/api/servers',ws:(guvenli?'wss://':'ws://')+h+'/ws'};}
