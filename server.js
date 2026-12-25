@@ -409,11 +409,11 @@ function v1(p, m) {
   else if (m.a === 'patlat') v1Patla(p.id, b);
   else if ([m.yaw, m.pit, m.hiz].every(sayi)) { b.yaw = m.yaw; b.pit = Math.max(-1.3, Math.min(1.3, m.pit)); b.hiz = Math.max(10, Math.min(150, m.hiz)); }
 }
-function v1Yolla(id, b) { herkese({ t: 'v1d', id, x: yuvarla(b.x), y: yuvarla(b.y), z: yuvarla(b.z), yaw: yuvarla(b.yaw), pit: yuvarla(b.pit) }); }
+function v1Yolla(id, b) { herkese({ t: 'v1d', id, x: yuvarla(b.x), y: yuvarla(b.y), z: yuvarla(b.z), yaw: yuvarla(b.yaw), pit: yuvarla(b.pit), hiz: b.hiz }); }
 function v1Patla(id, b) {
   bombalar.delete(id); b.p.v1T = Date.now();
   herkese({ t: 'v1p', id, x: yuvarla(b.x), y: yuvarla(Math.max(0, b.y)), z: yuvarla(b.z) });
-  const cap = 25;
+  const cap = 35;
   for (const q of [...oyuncular.values()]) {
     const u = Math.hypot(q.x - b.x, q.y - .75 - b.y, q.z - b.z);
     if (q !== b.p && !q.olu && u < cap) vur(b.p, q, Math.round(500 * (1 - .75 * u / cap)), 'V-1 Bombası', false);
@@ -435,7 +435,7 @@ setInterval(() => {
     else { b.y = Math.min(200, b.y); v1Yolla(id, b); }
   }
 }, 66);
-const HILELER = ['aim', 'olumsuz', 'kaynak', 'mermi', 'hiz', 'uc'];
+const HILELER = ['esp', 'aim', 'olumsuz', 'kaynak', 'mermi', 'hiz', 'uc'];
 function hile(p, m) {
   if (!p.yetki) return;
   if (m.ad === 'hepsi') { // bütün silahlar ve roketler
