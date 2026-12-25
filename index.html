@@ -2114,9 +2114,13 @@ function craftCiz(){cP.textContent='';const e=CR.env;
     dugmeEkle(cP,SILAH[i].ad+(var_?' ✓ sende':' — '+ucretYazi(u)),()=>agGonder({t:'craft',tur:'silah',i:+i}),var_,var_||!yet(u));}
   const RT_=window.ROKET_TIPI||[];
   CF.ROKET_TARIF.forEach((u,i)=>{if(RT_[i])dugmeEkle(cP,'Roket '+RT_[i].ad+' (sende '+(e.r[i]||0)+') — '+ucretYazi(u),()=>agGonder({t:'craft',tur:'roket',i}),false,!yet(u));});}
+let digerAcik=false;
 function hileCiz(){hP.textContent='';dugmeEkle(hP,'✕ KAPAT',()=>hP.hidden=true);
-  for(const [a,ad] of[['olumsuz','Ölümsüzlük'],['mermi','Sınırsız mermi'],['kaynak','Bedava craft ve inşaat'],['hiz','Hızlı koşu'],['uc','Uçma (zıplamayı basılı tut)']])
-    dugmeEkle(hP,(CR.hile[a]?'✔ ':'○ ')+ad,()=>agGonder({t:'hile',ad:a,a:!CR.hile[a]}),CR.hile[a]);
+  const sec=(a,ad)=>dugmeEkle(hP,(CR.hile[a]?'✔ ':'○ ')+ad,()=>agGonder({t:'hile',ad:a,a:!CR.hile[a]}),CR.hile[a]);
+  sec('aim','Aim hilesi');sec('hiz','Hızlı koşma');sec('uc','Uçma');sec('kaynak','Ücretsiz craft');
+  dugmeEkle(hP,digerAcik?'▲ Diğer':'▼ Diğer',()=>{digerAcik=!digerAcik;hileCiz();});
+  if(!digerAcik)return;
+  sec('olumsuz','Ölümsüzlük');sec('mermi','Sınırsız mermi');
   dugmeEkle(hP,'★ Bütün silahlar + dolu envanter',()=>agGonder({t:'hile',ad:'hepsi'}));
   if(yetki!=='admin')return;
   const kom=y=>agGonder({t:'sohbet',yazi:y});
@@ -2162,9 +2166,20 @@ bas(ziplaD,()=>ziplaBasili=true);for(const t of['pointerup','pointercancel','poi
 const eskiAtesC=atesEt;atesEt=function(){
   if(cevrimici&&CR.acik&&!CR.hile.mermi&&!kok.classList.contains('insa')&&SILAH[o.silah].sinif=='roket'&&!(CR.env.r[CR.roketTipi()]>0)){if(o.bekle<=0){o.bekle=1;satir('olduren','Roketin yok: ⚒ CRAFT menüsünden yap','#ff8b7a');}return;}
   eskiAtesC();};
+// aim: ateş anında nişana en yakın görünen düşmana döner
+function aimHedef(){const sx=-Math.sin(o.yaw),sz=-Math.cos(o.yaw);let en=null,puan=-2; // her yönde, öndekine öncelik
+  for(const u of uzaklar.values()){if(!u.grup.visible||u.bayrak&1)continue;const dx=u.x-o.x,dz=u.z-o.z,l=Math.hypot(dx,dz);if(l<1||l>350)continue;
+    const c=(dx*sx+dz*sz)/l;if(c<=puan)continue;if(agacaCarpma({x:o.x,y:o.y,z:o.z},{x:dx/l,y:0,z:dz/l},l)<l-.5)continue;puan=c;en=u;}
+  return en;}
+const eskiAtesA=atesEt;atesEt=function(){
+  const u=cevrimici&&CR.hile.aim&&!olu&&!kok.classList.contains('insa')?aimHedef():null;if(!u)return eskiAtesA();
+  const p=new THREE.Vector3();
+  for(let n=0;n<3;n++){kameraKur();kam.updateMatrixWorld(true);kam.getWorldPosition(p);const dx=u.x-p.x,dy=u.y-.45-p.y,dz=u.z-p.z;
+    o.yaw=Math.atan2(-dx,-dz);o.pit=Math.max(-1.3,Math.min(1.3,Math.atan2(dy,Math.hypot(dx,dz))));}
+  kameraKur();const s=SILAH[o.silah],dag=s.dag;s.dag=0;eskiAtesA();s.dag=dag;};
 // ağ
 const eskiGir=AL.hosgeldin;AL.hosgeldin=function(m){CR.acik=m.craft;yetki=m.yetki;CR.hile={};madenKur(m.madenler);eskiGir(m);envAl(m.envanter);
-  if(m.kodHata)satir('olduren',m.kodHata,'#ff8b7a');if(yetki)satir('olduren',(yetki==='admin'?'Admin':'Hile')+' modu açık: 🛠 HİLE','#ffd36b');};
+  if(m.kodHata)satir('olduren',m.kodHata,'#ff8b7a');if(yetki){satir('olduren',(yetki==='admin'?'Admin':'Hile')+' modu açık','#ffd36b');hileCiz();hP.hidden=false;}};
 AL.envanter=m=>{envAl(m.e);const f=Object.entries(m.fark||{}).filter(x=>x[1]>0).map(([a,n])=>'+'+n+' '+CF.KAYNAK[a]);if(f.length)satir('olduren',f.join(' · '),'#ffd36b');};
 AL.maden=m=>{const q=madenler[m.i];if(q){q.kirik=m.kirik;q.g.visible=!m.kirik;}};
 AL.hile=m=>{CR.hile[m.ad]=m.a;ziplaD.hidden=!CR.hile.uc;hileCiz();};

@@ -394,7 +394,7 @@ function kodKontrol(ip, cihaz, kod) {
   const l = [...bagli].filter(([h, c]) => c === cihaz && KODLAR[h]).map(([h]) => KODLAR[h]);
   return { yetki: l.includes('admin') ? 'admin' : l[0] || null };
 }
-const HILELER = ['olumsuz', 'kaynak', 'mermi', 'hiz', 'uc'];
+const HILELER = ['aim', 'olumsuz', 'kaynak', 'mermi', 'hiz', 'uc'];
 function hile(p, m) {
   if (!p.yetki) return;
   if (m.ad === 'hepsi') { // bütün silahlar ve roketler
