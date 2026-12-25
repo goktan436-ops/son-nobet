@@ -63,4 +63,6 @@ function silindir(bas, d, cx, cz, r, y0, y1, enUzak) {
   const y = bas.y + d.y * m; if (y < y0 || y > y1) return null;
   return { m, y };
 }
-module.exports = { S, VR, VH, variller, agacaCarpma, silindir };
+// yapı yalnızca yolun üstüne kurulamaz
+const yolUstu = (x, z) => YOLLAR.some(yol => yol.some(q => Math.abs(x - q[0]) < 9 && Math.abs(z - q[1]) < 9));
+module.exports = { S, VR, VH, variller, agaclar, yolUstu, agacaCarpma, silindir };
