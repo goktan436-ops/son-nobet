@@ -1165,8 +1165,8 @@ $('katilDugme').addEventListener('click',()=>{
   sesAc();$('katilDugme').disabled=true;$('lobiHata').textContent='Bağlanıyor…';
   let sonHata='';
   try{ws=new WebSocket(adresler().ws);}catch(e){$('lobiHata').textContent='Adres geçersiz';return;}
-  ws.onopen=()=>agGonder({t:'katil',ad,anahtar:kimlik()});
-  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.t=='atildi')sonHata=m.yazi;if(m.t=='atildi'){cevrimici=false;calisiyor=false;$('menu').style.display='none';$('lobi').hidden=false;$('lobiHata').textContent=m.yazi;return;}if(m.t=='dolu')sonHata='Sunucu dolu ('+m.max+' oyuncu)';else if(AL[m.t])AL[m.t](m);};
+  ws.binaryType='arraybuffer';ws.onopen=()=>agGonder({t:'katil',v:2,ad,anahtar:kimlik()});
+  ws.onmessage=e=>{const m=typeof e.data==='string'?JSON.parse(e.data):durumCoz(e.data);if(m.t=='atildi')sonHata=m.yazi;if(m.t=='atildi'){cevrimici=false;calisiyor=false;$('menu').style.display='none';$('lobi').hidden=false;$('lobiHata').textContent=m.yazi;return;}if(m.t=='dolu')sonHata='Sunucu dolu ('+m.max+' oyuncu)';else if(AL[m.t])AL[m.t](m);};
   ws.onclose=()=>{
     if(cevrimici){cevrimici=false;calisiyor=false;haritaAcik=false;$('harita').hidden=true;if(document.exitPointerLock)document.exitPointerLock();
       $('menu').style.display='none';$('lobi').hidden=false;$('lobiHata').textContent='Sunucu bağlantısı koptu. Sayfa yenileniyor…';setTimeout(()=>location.reload(),2500);}
@@ -1201,7 +1201,7 @@ function uzakPoz(u){
 const araAci=(a,b,f)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*f;
 let cizimAni=0;
 function uzakGuncelle(dt){
-  const an=Date.now()+saatFarki-130;cizimAni=an; // 130 ms geriden, yumuşak hareket
+  const an=Date.now()+saatFarki-150;cizimAni=an; // 150 ms geriden, yumuşak hareket
   const yakinlar=[];
   for(const u of uzaklar.values()){
     const k=u.kutuk;while(k.length>2&&k[1].s<=an)k.shift();
@@ -1328,6 +1328,11 @@ addEventListener('keydown',e=>{if(!cevrimici||!calisiyor)return;
   if(e.code=='Enter'){e.preventDefault();sohbetAc();}
   if(e.code=='Tab'){e.preventDefault();$('skor').hidden=false;}});
 addEventListener('keyup',e=>{if(e.code=='Tab')$('skor').hidden=true;});
+
+// sunucudan gelen sıkıştırılmış konum paketi: 9 bayt başlık + oyuncu başına 13 bayt
+function durumCoz(buf){const v=new DataView(buf),l=[];
+  for(let i=9;i+13<=v.byteLength;i+=13)l.push([v.getUint16(i,true),v.getInt16(i+2,true)/16,v.getInt16(i+4,true)/16,v.getInt16(i+6,true)/16,v.getUint16(i+8,true)/65535*6.2832,v.getInt8(i+10)/50,v.getUint8(i+11),v.getUint8(i+12)]);
+  return {t:'durum',s:v.getFloat64(1,true),l};}
 
 // konum gönderimi (saniyede 15)
 setInterval(()=>{if(cevrimici&&!olu&&o)agGonder({t:'konum',sira,x:+o.x.toFixed(3),y:+o.y.toFixed(3),z:+o.z.toFixed(3),yaw:+o.yaw.toFixed(3),pit:+o.pit.toFixed(3),w:o.silah,r:o.dolum>0?1:0});},1000/15);

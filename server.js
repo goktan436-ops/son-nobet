@@ -318,10 +318,15 @@ function atis(p, m) {
     else if (varil >= 0) varilVur(varil, s.hasar >= 70 ? 3 : 1, p);
   }
   const paket = JSON.stringify({ t: 'atis', id: p.id, w: m.w, son });
-  for (const q of oyuncular.values()) if (q !== p && q.ws.readyState === 1 && Math.hypot(q.x - p.x, q.z - p.z) < 700) q.ws.send(paket);
+  for (const q of oyuncular.values()) if (q !== p && q.ws.readyState === 1 && Math.hypot(q.x - p.x, q.z - p.z) < (oyuncular.size > 30 ? 300 : 700)) q.ws.send(paket);
   for (const [q, h] of hasarlar) vur(p, q, h.h, m.w, h.kafa);
 }
+let skorBekliyor = null;
 function skorGonder() {
+  if (skorBekliyor) return;
+  skorBekliyor = setTimeout(() => { skorBekliyor = null; skorYolla(); }, oyuncular.size > 30 ? 1000 : 0);
+}
+function skorYolla() {
   herkese({ t: 'skor', l: [...oyuncular.values()].map(p => [p.id, p.ad, p.kill, p.olum]), max: MAX });
 }
 
@@ -413,7 +418,7 @@ function katil(ws, m) {
   let ad = String(m.ad || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || 'Oyuncu';
   const kullanilan = new Set([...oyuncular.values()].map(p => p.ad));
   for (let i = 2, kok = ad; kullanilan.has(ad); i++) ad = kok + ' ' + i;
-  const p = { id: ++sonId, ws, ip: ws.ip, ad, yaw: 0, pit: 0, w: 0, kill: 0, olum: 0, el: false, sira: 0 };
+  const p = { id: ++sonId, ws, ikili: m.v === 2, ip: ws.ip, ad, yaw: 0, pit: 0, w: 0, kill: 0, olum: 0, el: false, sira: 0 };
   const anahtar = typeof m.anahtar === 'string' && /^[a-z0-9]{8,40}$/.test(m.anahtar) ? m.anahtar : crypto.randomBytes(12).toString('hex');
   p.s = crypto.createHash('sha1').update(anahtar).digest('hex').slice(0, 10);
   if (!kasalar.has(p.s)) kasalar.set(p.s, BASLANGIC);
@@ -431,10 +436,19 @@ function katil(ws, m) {
 }
 
 const SAYFA = path.join(__dirname, 'index.html');
+const etiket = veri => 'W/"' + crypto.createHash('sha1').update(veri).digest('hex').slice(0, 16) + '"';
+const SAYFA_HAM = fs.readFileSync(SAYFA), SAYFA_ZIP = require('zlib').gzipSync(SAYFA_HAM), SAYFA_ETIKET = etiket(SAYFA_HAM);
 const EKLER = {};
+function dosyaVer(req, res, tur, ham, zipli, etag) {
+  const baslik = { 'Content-Type': tur, 'Cache-Control': 'no-cache', ETag: etag };
+  if (req.headers['if-none-match'] === etag) { res.writeHead(304, baslik); return res.end(); }
+  const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  if (gz) baslik['Content-Encoding'] = 'gzip';
+  res.writeHead(200, baslik); res.end(gz ? zipli : ham);
+}
 for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'yapi.js', 'yapi-model.js']) {
   const ham = fs.readFileSync(path.join(__dirname, ad));
-  EKLER['/' + ad] = [ham, require('zlib').gzipSync(ham)];
+  EKLER['/' + ad] = [ham, require('zlib').gzipSync(ham), etiket(ham)];
 }
 const web = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
@@ -442,22 +456,13 @@ const web = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify([{ ad: AD, oyuncu: oyuncular.size, max: MAX }]));
   }
-  if (url === '/' || url === '/index.html') {
-    const zip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...(zip && { 'Content-Encoding': 'gzip' }) });
-    if (!zip) return fs.createReadStream(SAYFA).pipe(res);
-    return fs.createReadStream(SAYFA).pipe(require('zlib').createGzip()).pipe(res);
-  }
+  if (url === '/' || url === '/index.html') return dosyaVer(req, res, 'text/html; charset=utf-8', SAYFA_HAM, SAYFA_ZIP, SAYFA_ETIKET);
   const DOSYA = { '/manifest.webmanifest': 'application/manifest+json', '/icon-192.png': 'image/png', '/icon-512.png': 'image/png' };
   if (Object.prototype.hasOwnProperty.call(DOSYA, url)) {
     res.writeHead(200, { 'Content-Type': DOSYA[url] });
     return fs.createReadStream(path.join(__dirname, url.slice(1))).pipe(res);
   }
-  if (EKLER[url]) {
-    const gz = /gzip/.test(req.headers['accept-encoding'] || '');
-    res.writeHead(200, Object.assign({ 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' }, gz && { 'Content-Encoding': 'gzip' }));
-    return res.end(EKLER[url][gz ? 1 : 0]);
-  }
+  if (EKLER[url]) return dosyaVer(req, res, 'text/javascript; charset=utf-8', ...EKLER[url]);
   if (url === '/kosullar') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return fs.createReadStream(path.join(__dirname, 'kosullar.html')).pipe(res);
@@ -496,25 +501,46 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => {
     clearTimeout(bekleme);
     if (!p || !oyuncular.has(p.id)) return;
-    elindekiniBirak(p); oyuncular.delete(p.id);
+    elindekiniBirak(p); oyuncular.delete(p.id); sonHal.delete(p.id);
     herkese({ t: 'bilgi', yazi: p.ad + ' ayrıldı' }); herkese({ t: 'cikti', id: p.id }); skorGonder();
   });
 });
 
-// kalabalıkta: yakın her karede, orta saniyede 5, uzak saniyede 1 kez gönderilir
+// Konumlar: yeni istemciye oyuncu başına 13 bayt. 30 kişiyi geçince ayrıca uzaktakiler
+// daha seyrek gider, kıpırdamayanlar ise yalnızca saniyede bir yenilenir.
 let kare = 0;
+const sonHal = new Map(); // id -> son paketlenen hal
+const sinirla = (v, a, b) => v < a ? a : v > b ? b : v;
+function paketle(e) {
+  const b = Buffer.allocUnsafe(13);
+  b.writeUInt16LE(e[0] & 65535, 0);
+  for (let i = 0; i < 3; i++) b.writeInt16LE(sinirla(Math.round(e[1 + i] * 16), -32768, 32767), 2 + i * 2);
+  b.writeUInt16LE(Math.round((((e[4] % 6.2832) + 6.2832) % 6.2832) / 6.2832 * 65535), 8);
+  b.writeInt8(sinirla(Math.round(e[5] * 50), -127, 127), 10);
+  b[11] = e[6]; b[12] = e[7];
+  return b;
+}
 function durumGonder(now, l) {
-  if (l.length <= 30) return herkese({ t: 'durum', s: now, l });
   kare++;
-  const yazi = l.map(e => JSON.stringify(e));
+  const kalabalik = l.length > 30;
+  const bas = Buffer.allocUnsafe(9); bas[0] = 1; bas.writeDoubleLE(now, 1);
+  const parca = l.map(paketle);
+  const degisen = l.map((e, i) => { const h = parca[i].toString('latin1'), d = sonHal.get(e[0]) !== h; sonHal.set(e[0], h); return d; });
+  const eskiYazi = [...oyuncular.values()].some(p => !p.ikili) ? JSON.stringify({ t: 'durum', s: now, l }) : null;
   for (const p of oyuncular.values()) {
     if (p.ws.readyState !== 1 || p.ws.bufferedAmount > 65536) continue;
-    const sec = [];
+    if (!p.ikili) { p.ws.send(eskiYazi); continue; }
+    const sec = [bas];
     for (let i = 0; i < l.length; i++) {
-      const u = (l[i][1] - p.x) ** 2 + (l[i][3] - p.z) ** 2, ara = u < 90 * 90 ? 1 : u < 300 * 300 ? 3 : 15;
-      if ((kare + l[i][0]) % ara === 0) sec.push(yazi[i]);
+      if (l[i][0] === p.id) continue;
+      if (kalabalik && (kare + l[i][0]) % 15) { // saniyede bir herkes herkese gider
+        if (!degisen[i]) continue;
+        const u = (l[i][1] - p.x) ** 2 + (l[i][3] - p.z) ** 2;
+        if ((kare + l[i][0]) % (u < 80 * 80 ? 1 : u < 350 * 350 ? 2 : 6)) continue;
+      }
+      sec.push(parca[i]);
     }
-    if (sec.length) p.ws.send(`{"t":"durum","s":${now},"l":[${sec.join(',')}]}`);
+    if (sec.length > 1) p.ws.send(Buffer.concat(sec));
   }
 }
 setInterval(() => {
