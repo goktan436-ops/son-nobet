@@ -102,7 +102,7 @@ setInterval(() => {
 }, 1000);
 // duvarlar mermiyi, roketi ve görüşü keser
 const agacIsini = W.agacaCarpma;
-W.agacaCarpma = (bas, d, en) => yapilar.isin(bas, d, agacIsini(bas, d, en)).m;
+W.agacaCarpma = (bas, d, en) => yapilar.isin(bas, d, require('./benzin').isin(istasyonlar, bas, d, agacIsini(bas, d, en))).m;
 function envYolla(p, fark) { gonder(p.ws, { t: 'envanter', e: kasa(p.s), fark }); }
 function kaynakVer(p, fark) { const k = kasa(p.s); for (const a in fark) k[a] = Math.max(0, Math.min(99999, k[a] + fark[a])); degisti = true; envYolla(p, fark); }
 const yeter = (p, ucret) => !!p.hile.kaynak || Object.keys(ucret).every(a => kasa(p.s)[a] >= ucret[a]);
@@ -124,6 +124,7 @@ function yapiHasar(q, h) {
   herkese({ t: 'yapidurum', id: q.id, can: q.can, vuruldu: 1 });
 }
 const engelli = (x, z, b) => {
+  if (EV.yakin(istasyonlar, x + b / 2, z + b / 2, 26)) return true;
   for (const [ax, az] of [[0, 0], [b, 0], [0, b], [b, b], [b / 2, b / 2]]) if (W.yolUstu(x + ax, z + az)) return true;
   if (Math.abs(x) > W.S - 4 || Math.abs(z) > W.S - 4) return true;
   return W.agaclar.some(t => t.x > x - .4 && t.x < x + b + .4 && t.z > z - .4 && t.z < z + b + .4) || W.variller.some(v => v.x > x - .5 && v.x < x + b + .5 && v.z > z - .5 && v.z < z + b + .5);
@@ -196,7 +197,7 @@ function evYeri(s) { // kendi evin varsa orada doğarsın
 function dogumYeri() {
   for (let i = 0; i < 40; i++) {
     const x = (Math.random() - .5) * 240, z = (Math.random() - .5) * 240;
-    if (W.agacaCarpma({ x, y: 1, z: z - 2 }, { x: 0, y: 0, z: 1 }, 4) < 4 || yapilar.yakin(x, z).size) continue;
+    if (W.agacaCarpma({ x, y: 1, z: z - 2 }, { x: 0, y: 0, z: 1 }, 4) < 4 || yapilar.yakin(x, z).size || EV.yakin(istasyonlar, x, z, 24)) continue;
     if ([...oyuncular.values()].every(p => p.olu || Math.hypot(p.x - x, p.z - z) > 15)) return { x, z };
   }
   return { x: (Math.random() - .5) * 240, z: (Math.random() - .5) * 240 };
@@ -347,13 +348,69 @@ function duvardanGecti(p, m) {
   const dx = m.x - p.x, dz = m.z - p.z, l = Math.hypot(dx, dz); if (l < .05) return false;
   return !!yapilar.isin({ x: p.x, y: Math.max(p.y, m.y) - .6, z: p.z }, { x: dx / l, y: 0, z: dz / l }, l).p;
 }
+// ---- benzinlikler ve sandıklar ----
+const EV = require('./benzin');
+const istasyonlar = [];
+{
+  const uygun = (s) => {
+    for (let lx = -13; lx <= 20; lx += 3) for (let lz = -10; lz <= 11; lz += 3) { const [x, z] = EV.dunya(s, lx, lz); if (W.yolUstu(x, z) || Math.abs(x) > W.S - 5 || Math.abs(z) > W.S - 5) return false; }
+    return ![...W.agaclar, ...W.variller].some(a => { if (Math.hypot(a.x - s[0], a.z - s[1]) > 30) return false; const [lx, lz] = EV.yerel(s, a.x, a.z); return lx > -14 && lx < 21 && lz > -11 && lz < 12; });
+  };
+  const adaylar = [];
+  for (const yol of W.YOLLAR) for (let i = 2; i < yol.length - 2; i++) {
+    const a = yol[i - 1], b = yol[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (const yan of [1, -1]) {
+      const nx = -(b[1] - a[1]) / L * yan, nz = (b[0] - a[0]) / L * yan;
+      adaylar.push([+(yol[i][0] + nx * 30).toFixed(1), +(yol[i][1] + nz * 30).toFixed(1), +Math.atan2(nz, -nx).toFixed(3)]);
+    }
+  }
+  adaylar.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]));
+  for (const s of adaylar) { // ikisi merkeze yakın, diğerleri yollara yayılır
+    if (istasyonlar.length >= 14) break;
+    if (!EV.yakin(istasyonlar, s[0], s[1], istasyonlar.length < 2 ? 150 : 450) && uygun(s)) istasyonlar.push(s);
+  }
+}
+const sandiklar = new Map(); // id -> {s, k, loot}
+let sonSandik = 0; const yenileme = new Set();
+const sec = l => l[Math.random() * l.length | 0];
+function lootUret() {
+  const l = { kaynak: {} };
+  for (const [a, en, cok] of [['odun', 50, 200], ['tas', 30, 120], ['metal', 30, 100], ['kukurt', 20, 80]]) if (Math.random() < .6) l.kaynak[a] = en + (Math.random() * (cok - en) | 0);
+  if (!Object.keys(l.kaynak).length) l.kaynak.odun = 100;
+  if (Math.random() < .2) l.silah = +sec(Object.keys(C.SILAH_TARIF)); // %20 silah
+  if (Math.random() < .3) l.roket = [Math.random() * C.ROKET_TARIF.length | 0, 1 + (Math.random() * 2 | 0)]; // %30 roket
+  return l;
+}
+const lootYazi = l => [l.silah != null ? SILAH[l.silah].ad : '', l.roket ? l.roket[1] + ' roket' : '', ...Object.entries(l.kaynak).map(([a, n]) => n + ' ' + C.KAYNAK[a])].filter(Boolean).join(', ');
+function sandikDoldur(s) {
+  for (const [id, q] of sandiklar) if (q.s === s) sandiklar.delete(id);
+  const bos = EV.NOKTA.map((_, i) => i);
+  for (let n = 1 + (Math.random() * 3 | 0); n > 0; n--) sandiklar.set(++sonSandik, { s, k: bos.splice(Math.random() * bos.length | 0, 1)[0], loot: lootUret() });
+}
+istasyonlar.forEach((_, s) => sandikDoldur(s));
+// içerik yalnızca kodlu oyunculara gider
+const sandikListe = (p, s) => [...sandiklar].filter(([, q]) => s === undefined || q.s === s).map(([id, q]) => [id, q.s, q.k, p.yetki ? lootYazi(q.loot) : '']);
+const sandikYay = s => { for (const p of oyuncular.values()) gonder(p.ws, { t: 'sandik', s, l: sandikListe(p, s) }); };
+function sandikAc(p, m) {
+  const q = sandiklar.get(m.id); if (!q || p.olu || p.el || Date.now() - (p.sandikT || 0) < 400) return;
+  const [x, z] = EV.dunya(istasyonlar[q.s], ...EV.NOKTA[q.k]); if (Math.hypot(p.x - x, p.z - z) > 3.5 || p.y > 4) return;
+  p.sandikT = Date.now(); sandiklar.delete(m.id);
+  const l = q.loot, k = kasa(p.s), ver = { ...l.kaynak }, adlar = [];
+  if (l.silah != null) { if (silahVar(p, l.silah)) ver.metal = (ver.metal || 0) + 150; else { k.s.push(l.silah); adlar.push(SILAH[l.silah].ad); } }
+  if (l.roket) { k.r[l.roket[0]] = Math.min(20, k.r[l.roket[0]] + l.roket[1]); adlar.push(l.roket[1] + ' roket'); }
+  kaynakVer(p, ver);
+  if (adlar.length) gonder(p.ws, { t: 'bilgi', yazi: '📦 Sandıktan: ' + adlar.join(', ') });
+  sandikYay(q.s);
+  if (!yenileme.has(q.s)) { yenileme.add(q.s); setTimeout(() => { yenileme.delete(q.s); sandikDoldur(q.s); sandikYay(q.s); }, +process.env.LOOT_MS || 300000); }
+}
+
 // ---- madenler ----
 const madenler = [];
 {
   let t = 97; const rnd = () => (t = (t * 16807) % 2147483647) / 2147483647;
   for (const [adet, yari] of [[90, 220], [600, W.S - 20]]) for (let n = 0, d = 0; n < adet && d < adet * 20; d++) {
     const x = +((rnd() * 2 - 1) * yari).toFixed(1), z = +((rnd() * 2 - 1) * yari).toFixed(1);
-    if (W.yolUstu(x, z) || W.agaclar.some(a => Math.hypot(a.x - x, a.z - z) < 3) || madenler.some(m => Math.hypot(m.x - x, m.z - z) < 8)) continue;
+    if (W.yolUstu(x, z) || EV.yakin(istasyonlar, x, z, 24) || W.agaclar.some(a => Math.hypot(a.x - x, a.z - z) < 3) || madenler.some(m => Math.hypot(m.x - x, m.z - z) < 8)) continue;
     madenler.push({ x, z, tur: n++ % 3, can: 5 });
   }
 }
@@ -435,7 +492,7 @@ setInterval(() => {
     else { b.y = Math.min(200, b.y); v1Yolla(id, b); }
   }
 }, 66);
-const HILELER = ['esp', 'aim', 'olumsuz', 'kaynak', 'mermi', 'hiz', 'uc'];
+const HILELER = ['lut', 'esp', 'aim', 'olumsuz', 'kaynak', 'mermi', 'hiz', 'uc'];
 function hile(p, m) {
   if (!p.yetki) return;
   if (m.ad === 'hepsi') { // bütün silahlar ve roketler
@@ -446,7 +503,7 @@ function hile(p, m) {
   p.hile[m.ad] = !!m.a; gonder(p.ws, { t: 'hile', ad: m.ad, a: !!m.a });
 }
 const isle = {
-  kaz, craft, hile, v1,
+  kaz, craft, hile, v1, sandikAc,
   yap, yukselt, yik, kapiAc, agacKes, insaMod,
   konum(p, m) {
     if (p.olu || m.sira !== p.sira) return;
@@ -538,6 +595,7 @@ function katil(ws, m) {
   oyuncular.set(p.id, p);
   gonder(ws, {
     yapilar: [...yapilar.hepsi.values()].map(acikHal), ben: p.s, envanter: kasa(p.s), craft: CRAFT_ACIK, yetki: p.yetki, kodHata: kk.hata,
+    istasyonlar, sandiklar: sandikListe(p),
     madenler: madenler.map(q => [q.x, q.z, q.tur, q.can > 0 ? 0 : 1]),
     t: 'hosgeldin', id: p.id, ad, sunucu: AD, saat: Date.now(), wipeKalan: wipeZamani ? Math.max(0, wipeZamani - Date.now()) : 0,
     variller: W.variller.flatMap((v, i) => v.kirik ? [i] : []),
@@ -586,7 +644,7 @@ function dosyaVer(req, res, tur, ham, zipli, etag) {
   if (gz) baslik['Content-Encoding'] = 'gzip';
   res.writeHead(200, baslik); res.end(gz ? zipli : ham);
 }
-for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'craft.js', 'v1-veri.js', 'yapi.js', 'yapi-model.js']) {
+for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'craft.js', 'v1-veri.js', 'benzin.js', 'benzin-veri.js', 'yapi.js', 'yapi-model.js']) {
   const ham = fs.readFileSync(path.join(__dirname, ad));
   EKLER['/' + ad] = [ham, require('zlib').gzipSync(ham), etiket(ham)];
 }
