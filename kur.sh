@@ -3,7 +3,7 @@
 # Kullanım:  curl -fsSL https://raw.githubusercontent.com/goktan436-ops/son-nobet/main/kur.sh | sudo bash
 set -e
 [ "$(id -u)" = 0 ] || { echo "Başına sudo yazarak çalıştır"; exit 1; }
-export DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND=noninteractive HOME=/root
 apt-get update -y
 apt-get install -y nodejs npm git caddy curl
 
@@ -15,7 +15,7 @@ mkdir -p /var/lib/son-nobet && chown oyun /var/lib/son-nobet
 
 # yönetici şifresi ilk kurulumda üretilir
 if [ ! -f /etc/son-nobet.env ]; then
-  printf 'PORT=3000\nMAX_PLAYERS=100\nYAPI_DOSYA=/var/lib/son-nobet/yapi.json\nADMIN_SIFRE=%s\n' "$(tr -dc a-z0-9 </dev/urandom | head -c 10)" > /etc/son-nobet.env
+  printf 'PORT=3000\nMAX_PLAYERS=100\nYAPI_DOSYA=/var/lib/son-nobet/yapi.json\nADMIN_SIFRE=%s\n' "${ADMIN_SIFRE:-$(tr -dc a-z0-9 </dev/urandom | head -c 10)}" > /etc/son-nobet.env
   chmod 600 /etc/son-nobet.env
 fi
 
