@@ -437,9 +437,33 @@ function katil(ws, m) {
 
 const SAYFA = path.join(__dirname, 'index.html');
 const etiket = veri => 'W/"' + crypto.createHash('sha1').update(veri).digest('hex').slice(0, 16) + '"';
-// OYUN_SUNUCU ayarlıysa sayfa buradan açılır ama oyun o adresteki sunucuda oynanır
-const DIS = (process.env.OYUN_SUNUCU || '').trim().replace(/[^\w.:/-]/g, '');
-const SAYFA_HAM = DIS ? Buffer.from(fs.readFileSync(SAYFA, 'utf8').replace('<script', () => `<script>window.OYUN_SUNUCU=${JSON.stringify(DIS)}</script>\n<script`)) : fs.readFileSync(SAYFA), SAYFA_ZIP = require('zlib').gzipSync(SAYFA_HAM), SAYFA_ETIKET = etiket(SAYFA_HAM);
+// Sayfa buradan açılır ama oyun başka bir sunucuda oynanabilir: OYUN_SUNUCU ayarı
+// ya da telefondaki sunucunun dakikada bir gönderdiği adres (3 dk ses gelmezse bırakılır)
+const temizAdres = a => String(a || '').trim().replace(/[^\w.:/-]/g, '').slice(0, 200);
+const SABIT_DIS = temizAdres(process.env.OYUN_SUNUCU);
+let telefon = '', telefonZaman = 0, sayfa = null;
+function sayfaHazirla() {
+  const dis = telefon && Date.now() - telefonZaman < 180000 ? telefon : SABIT_DIS;
+  if (sayfa && sayfa.dis === dis) return sayfa;
+  let ham = fs.readFileSync(SAYFA);
+  if (dis) ham = Buffer.from(ham.toString('utf8').replace('<script', () => `<script>window.OYUN_SUNUCU=${JSON.stringify(dis)}</script>\n<script`));
+  return sayfa = { dis, ham, zip: require('zlib').gzipSync(ham), etag: etiket(ham) };
+}
+let denemeSon = 0;
+function telefonKayit(req, res) {
+  let govde = '';
+  const bitir = kod => { res.writeHead(kod); res.end(); };
+  req.on('data', d => { govde += d; if (govde.length > 1000) req.destroy(); });
+  req.on('end', () => {
+    let m; try { m = JSON.parse(govde); } catch (e) { return bitir(400); }
+    const sifre = String(process.env.ADMIN_SIFRE || '');
+    if (sifre.length < 6 || Date.now() - denemeSon < 2000) return bitir(429);
+    if (!m || m.sifre !== sifre) { denemeSon = Date.now(); return bitir(403); }
+    const adres = temizAdres(m.adres);
+    if (!/^https:\/\/[\w.-]+$/.test(adres)) return bitir(400);
+    telefon = adres; telefonZaman = Date.now(); bitir(204);
+  });
+}
 const EKLER = {};
 function dosyaVer(req, res, tur, ham, zipli, etag) {
   const baslik = { 'Content-Type': tur, 'Cache-Control': 'no-cache', ETag: etag };
@@ -458,7 +482,8 @@ const web = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify([{ ad: AD, oyuncu: oyuncular.size, max: MAX }]));
   }
-  if (url === '/' || url === '/index.html') return dosyaVer(req, res, 'text/html; charset=utf-8', SAYFA_HAM, SAYFA_ZIP, SAYFA_ETIKET);
+  if (url === '/api/oyun-sunucu' && req.method === 'POST') return telefonKayit(req, res);
+  if (url === '/' || url === '/index.html') { const y = sayfaHazirla(); return dosyaVer(req, res, 'text/html; charset=utf-8', y.ham, y.zip, y.etag); }
   const DOSYA = { '/manifest.webmanifest': 'application/manifest+json', '/icon-192.png': 'image/png', '/icon-512.png': 'image/png' };
   if (Object.prototype.hasOwnProperty.call(DOSYA, url)) {
     res.writeHead(200, { 'Content-Type': DOSYA[url] });
