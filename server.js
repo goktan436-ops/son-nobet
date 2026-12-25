@@ -228,8 +228,8 @@ function vur(atan, hedef, hasar, silah, kafa) {
   if (hedef.can > 0) { gonder(hedef.ws, { t: 'can', can: hedef.can }); return; }
   hedef.can = 0; hedef.olu = true; hedef.olum++; if (atan !== hedef) atan.kill++;
   elindekiniBirak(hedef);
-  gonder(hedef.ws, { t: 'oldun', kim: atan.ad, silah: SILAH[silah].ad });
-  herkese({ t: 'oldurme', atan: atan.ad, olen: hedef.ad, silah: SILAH[silah].ad, kafa });
+  gonder(hedef.ws, { t: 'oldun', kim: atan.ad, silah: SILAH[silah] ? SILAH[silah].ad : silah });
+  herkese({ t: 'oldurme', atan: atan.ad, olen: hedef.ad, silah: SILAH[silah] ? SILAH[silah].ad : silah, kafa });
   skorGonder();
   setTimeout(() => { if (oyuncular.get(hedef.id) === hedef) dogur(hedef); }, 4000);
 }
@@ -394,6 +394,47 @@ function kodKontrol(ip, cihaz, kod) {
   const l = [...bagli].filter(([h, c]) => c === cihaz && KODLAR[h]).map(([h]) => KODLAR[h]);
   return { yetki: l.includes('admin') ? 'admin' : l[0] || null };
 }
+// ---- kumandalı V-1 bombası (yalnızca kodlu oyuncular) ----
+const bombalar = new Map(); // sahip id -> bomba
+const yuvarla = v => +v.toFixed(2);
+function v1(p, m) {
+  if (!p.yetki) return;
+  let b = bombalar.get(p.id);
+  if (m.a === 'at') {
+    if (b || p.olu || bombalar.size >= 5 || Date.now() - (p.v1T || 0) < 3000 || !sayi(m.yaw)) return;
+    bombalar.set(p.id, b = { p, x: p.x - Math.sin(m.yaw) * 8, y: p.y + 12, z: p.z - Math.cos(m.yaw) * 8, yaw: m.yaw, pit: 0, hiz: 30, t: Date.now(), an: Date.now() });
+    p.koruma = 0; v1Yolla(p.id, b);
+    herkese({ t: 'bilgi', yazi: '⚠ V-1 bombası havalandı!' });
+  } else if (!b) return;
+  else if (m.a === 'patlat') v1Patla(p.id, b);
+  else if ([m.yaw, m.pit, m.hiz].every(sayi)) { b.yaw = m.yaw; b.pit = Math.max(-1.3, Math.min(1.3, m.pit)); b.hiz = Math.max(10, Math.min(150, m.hiz)); }
+}
+function v1Yolla(id, b) { herkese({ t: 'v1d', id, x: yuvarla(b.x), y: yuvarla(b.y), z: yuvarla(b.z), yaw: yuvarla(b.yaw), pit: yuvarla(b.pit) }); }
+function v1Patla(id, b) {
+  bombalar.delete(id); b.p.v1T = Date.now();
+  herkese({ t: 'v1p', id, x: yuvarla(b.x), y: yuvarla(Math.max(0, b.y)), z: yuvarla(b.z) });
+  const cap = 25;
+  for (const q of [...oyuncular.values()]) {
+    const u = Math.hypot(q.x - b.x, q.y - .75 - b.y, q.z - b.z);
+    if (q !== b.p && !q.olu && u < cap) vur(b.p, q, Math.round(500 * (1 - .75 * u / cap)), 'V-1 Bombası', false);
+  }
+  W.variller.forEach((v, i) => { if (!v.kirik && Math.hypot(v.x - b.x, v.z - b.z) < cap) varilVur(i, 3, b.p); });
+  yapiPatlama({ x: b.x, y: b.y, z: b.z }, { cap, duvar: 2500 });
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, b] of bombalar) {
+    if (!oyuncular.has(id)) { bombalar.delete(id); herkese({ t: 'v1p', id, sil: 1 }); continue; }
+    const dt = Math.min(.2, (now - b.an) / 1000); b.an = now;
+    const d = { x: -Math.sin(b.yaw) * Math.cos(b.pit), y: Math.sin(b.pit), z: -Math.cos(b.yaw) * Math.cos(b.pit) }, yol = b.hiz * dt;
+    let en = W.agacaCarpma(b, d, yol + 1.5), carpti = en < yol + 1.5;
+    for (const q of oyuncular.values()) { if (q === b.p || q.olu) continue; const c = W.silindir(b, d, q.x, q.z, 1.5, q.y - GOZ - 1, q.y + 1, yol + 1); if (c) { en = Math.min(en, c.m); carpti = true; } }
+    const git = Math.min(yol, en);
+    b.x += d.x * git; b.y += d.y * git; b.z += d.z * git;
+    if (carpti || b.y <= .6 || Math.abs(b.x) > W.S || Math.abs(b.z) > W.S || now - b.t > 60000) { b.y = Math.max(.6, b.y); v1Patla(id, b); }
+    else { b.y = Math.min(200, b.y); v1Yolla(id, b); }
+  }
+}, 66);
 const HILELER = ['aim', 'olumsuz', 'kaynak', 'mermi', 'hiz', 'uc'];
 function hile(p, m) {
   if (!p.yetki) return;
@@ -405,7 +446,7 @@ function hile(p, m) {
   p.hile[m.ad] = !!m.a; gonder(p.ws, { t: 'hile', ad: m.ad, a: !!m.a });
 }
 const isle = {
-  kaz, craft, hile,
+  kaz, craft, hile, v1,
   yap, yukselt, yik, kapiAc, agacKes, insaMod,
   konum(p, m) {
     if (p.olu || m.sira !== p.sira) return;
@@ -545,7 +586,7 @@ function dosyaVer(req, res, tur, ham, zipli, etag) {
   if (gz) baslik['Content-Encoding'] = 'gzip';
   res.writeHead(200, baslik); res.end(gz ? zipli : ham);
 }
-for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'craft.js', 'yapi.js', 'yapi-model.js']) {
+for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'craft.js', 'v1-veri.js', 'yapi.js', 'yapi-model.js']) {
   const ham = fs.readFileSync(path.join(__dirname, ad));
   EKLER['/' + ad] = [ham, require('zlib').gzipSync(ham), etiket(ham)];
 }

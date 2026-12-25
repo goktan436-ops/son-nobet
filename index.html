@@ -150,6 +150,7 @@ const KARAKTER={"v":[0.1588,0.0994,-0.0235,0.1013,0.0847,-0.088,0.1308,0.0919,-0
 <script src="silah-model.js"></script>
 <script src="rpg-veri.js"></script>
 <script src="craft.js"></script>
+<script src="v1-veri.js"></script>
 <script src="yapi.js"></script>
 <script src="yapi-model.js"></script>
 <script src="kol-rig.js"></script>
@@ -1650,7 +1651,7 @@ function ik(kol,hedef){
 // ---- RPG-7: roketler, fırlatma, uçuş, patlama, doldurma ----
 const RT=window.ROKET_TIPI,RV=window.RPG,rpgNo=SILAH.findIndex(s=>s.sinif=='roket');
 if(RT&&RV&&rpgNo>=0){
-let tip=0,atisNo=0,sonYuva=-1,sarsinti=0;CR.roketTipi=()=>tip;
+let tip=0,atisNo=0,sonYuva=-1,sarsinti=0;CR.roketTipi=()=>tip;CR.patlat=(p,n)=>patlat(p,n);
 const rpg=eller[rpgNo],rm=rpg.children[0].material;
 const roketGeo=RV.roket.map(parcaGeo);
 const agiz=new THREE.Vector3().fromArray(NAMLU[rpgNo]);
@@ -2117,6 +2118,7 @@ function craftCiz(){cP.textContent='';const e=CR.env;
 let digerAcik=false;
 function hileCiz(){hP.textContent='';dugmeEkle(hP,'✕ KAPAT',()=>hP.hidden=true);
   const sec=(a,ad)=>dugmeEkle(hP,(CR.hile[a]?'✔ ':'○ ')+ad,()=>agGonder({t:'hile',ad:a,a:!CR.hile[a]}),CR.hile[a]);
+  dugmeEkle(hP,'💣 V-1 Bomba fırlat',()=>{hP.hidden=true;agGonder({t:'v1',a:'at',yaw:o.yaw});});
   sec('aim','Aim hilesi');sec('hiz','Hızlı koşma');sec('uc','Uçma');sec('kaynak','Ücretsiz craft');
   dugmeEkle(hP,digerAcik?'▲ Diğer':'▼ Diğer',()=>{digerAcik=!digerAcik;hileCiz();});
   if(!digerAcik)return;
@@ -2177,8 +2179,62 @@ const eskiAtesA=atesEt;atesEt=function(){
   for(let n=0;n<3;n++){kameraKur();kam.updateMatrixWorld(true);kam.getWorldPosition(p);const dx=u.x-p.x,dy=u.y-.45-p.y,dz=u.z-p.z;
     o.yaw=Math.atan2(-dx,-dz);o.pit=Math.max(-1.3,Math.min(1.3,Math.atan2(dy,Math.hypot(dx,dz))));}
   kameraKur();const s=SILAH[o.silah],dag=s.dag;s.dag=0;eskiAtesA();s.dag=dag;};
+// ---- V-1: kumandalı bomba, 3. şahıs ----
+const VM=window.V1_MODEL;
+const coz=(s,T)=>new T(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
+let v1Kalip=null;
+function v1Model(){
+  if(!v1Kalip){v1Kalip=new THREE.Group();const tl=new THREE.TextureLoader(),mal={};
+    for(const q of VM.parca){const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.BufferAttribute(Float32Array.from(coz(q.p,Int16Array),v=>v/1000),3));
+      g.setAttribute('normal',new THREE.BufferAttribute(coz(q.n,Int8Array),3,true));
+      g.setAttribute('uv',new THREE.BufferAttribute(Float32Array.from(coz(q.u,Int16Array),v=>v/8000),2));
+      g.setIndex(new THREE.BufferAttribute(coz(q.i,Uint16Array),1));
+      if(!mal[q.img]){const t=tl.load(VM.tex[q.img]);t.flipY=false;mal[q.img]=new THREE.MeshLambertMaterial({map:t,emissive:0x333333,emissiveMap:t,side:THREE.DoubleSide});}
+      const m=new THREE.Mesh(g,mal[q.img]);m.position.y=-1.2;v1Kalip.add(m);}}
+  return v1Kalip.clone();}
+const bombalar=new Map();let pilot=null,v1Hiz=30,v1Gon=0;
+const v1P=ekle('<div id="v1Panel" hidden style="position:absolute;left:50%;bottom:10px;transform:translateX(-50%);width:min(360px,70vw);text-align:center;color:#fff;font:700 13px var(--font);text-shadow:0 1px 3px #000;z-index:5;touch-action:none"><div></div><input type="range" min="10" max="150" value="30" style="width:100%;height:34px"><button class="ag" style="height:44px;width:100%">💥 PATLAT</button></div>');
+const[v1Yazi,v1Kol,v1Btn]=v1P.children;
+for(const t of['pointerdown','pointermove','pointerup'])v1Kol.addEventListener(t,e=>e.stopPropagation());
+bas(v1Btn,()=>agGonder({t:'v1',a:'patlat'}));
+const v1Stil=document.createElement('style');v1Stil.textContent='.v1 #yuvalar,.v1 #muhimmat,.v1 #nisan,.v1 #silahAd,.v1 #mermi,.v1 #durbun,.v1 #doldur,.v1 #silah,.v1 #ates,.v1 #degis,.v1 #elDugme,.v1 #insaDugme,.v1 #kazDugme,.v1 .cd,.v1 #ucDugme,.v1 #kaynak{display:none!important}';document.head.appendChild(v1Stil);
+function pilotBasla(){mod_kapat();durbunAc(false);ateste=false;pilot={yaw:o.yaw,pit:o.pit};o.pit=0;v1Hiz=30;v1Kol.value=30;kok.classList.add('v1');v1P.hidden=false;cP.hidden=hP.hidden=true;}
+function mod_kapat(){const d=$('insaDugme');if(d&&kok.classList.contains('insa'))d.dispatchEvent(new PointerEvent('pointerdown'));}
+function pilotBitir(){if(!pilot)return;o.yaw=pilot.yaw;o.pit=pilot.pit;pilot=null;ateste=false;kok.classList.remove('v1');v1P.hidden=true;}
+v1Kol.addEventListener('input',()=>v1Hiz=+v1Kol.value);
+function v1Sil(id){const b=bombalar.get(id);if(b){sahne.remove(b.g);bombalar.delete(id);}if(id===benimId)setTimeout(()=>{if(!bombalar.has(benimId))pilotBitir();},1200);}
+AL.v1d=m=>{let b=bombalar.get(m.id);
+  if(!b){const g=new THREE.Group();g.add(v1Model());g.rotation.order='YXZ';g.position.set(m.x,m.y,m.z);sahne.add(g);bombalar.set(m.id,b={g});if(m.id===benimId)pilotBasla();}
+  b.h=m;};
+AL.v1p=m=>{if(!m.sil){const p=new THREE.Vector3(m.x,m.y,m.z);if(CR.patlat)for(let i=0;i<5;i++)setTimeout(()=>CR.patlat(p.clone().add(new THREE.Vector3(i?(Math.random()-.5)*18:0,i?Math.random()*4:0,i?(Math.random()-.5)*18:0)),3),i*110);
+    const b=bombalar.get(m.id);if(m.id===benimId&&pilot&&b)pilot.son=b.g.position.clone();}v1Sil(m.id);};
+// 3. şahıs kamera: yalnız çizim anında bombanın arkasına geçer
+let v1Kam=null;
+const eskiCiz=R.render.bind(R);R.render=(sh,k)=>{
+  if(!pilot||k!==kam)return eskiCiz(sh,k);
+  const b=bombalar.get(benimId),p=kam.position.clone(),q=kam.quaternion.clone(),cocuk=kam.children.map(c=>c.visible),kar=karakter.visible;
+  if(b){const d=new THREE.Vector3(0,0,-1).applyEuler(new THREE.Euler(o.pit,o.yaw,0,'YXZ'));v1Kam={k:b.g.position.clone().addScaledVector(d,-17).add(new THREE.Vector3(0,4.5,0)),b:b.g.position.clone().addScaledVector(d,8)};v1Kam.k.y=Math.max(1,v1Kam.k.y);}
+  if(v1Kam){kam.position.copy(v1Kam.k);kam.lookAt(v1Kam.b);}
+  kam.children.forEach(c=>c.visible=false);karakter.visible=true;
+  eskiCiz(sh,k);
+  kam.position.copy(p);kam.quaternion.copy(q);kam.children.forEach((c,i)=>c.visible=cocuk[i]);karakter.visible=kar;};
+const eskiGunV=guncelle;guncelle=function(dt){
+  if(!pilot)return eskiGunV(dt);
+  // oyuncu yerinde kalır; bakış, joystick ve oklar bombayı yönetir
+  o.yaw-=(joy.x+(tus.KeyD||tus.ArrowRight?1:0)-(tus.KeyA||tus.ArrowLeft?1:0))*1.4*dt;
+  o.pit=Math.max(-1.3,Math.min(1.3,o.pit-(joy.y+(tus.KeyS||tus.ArrowDown?1:0)-(tus.KeyW||tus.ArrowUp?1:0))*1.0*dt));
+  if(tus.Space)agGonder({t:'v1',a:'patlat'});};
+const eskiEfV=efektler;efektler=function(dt){eskiEfV(dt);
+  for(const [id,b] of bombalar){const h=b.h,f=Math.min(1,dt*10);b.g.position.lerp(new THREE.Vector3(h.x,h.y,h.z),f);
+    const yaw=id===benimId?o.yaw:h.yaw,pit=id===benimId?o.pit:h.pit;b.g.rotation.set(-pit,yaw+Math.PI,0);
+    if(Math.random()<.6)parcacik(b.g.position.clone().add(new THREE.Vector3(Math.sin(yaw)*4.2,.4,Math.cos(yaw)*4.2)),0xff9a30,1);}
+  if(!pilot)return;
+  if(olu){pilotBitir();return;}
+  const b=bombalar.get(benimId);if(b)v1Yazi.textContent='HIZ '+v1Hiz+' m/sn · yükseklik '+Math.max(0,b.g.position.y|0)+' m';
+  if((v1Gon-=dt)<0){v1Gon=.07;agGonder({t:'v1',yaw:+o.yaw.toFixed(3),pit:+o.pit.toFixed(3),hiz:v1Hiz});}};
 // ağ
-const eskiGir=AL.hosgeldin;AL.hosgeldin=function(m){CR.acik=m.craft;yetki=m.yetki;CR.hile={};madenKur(m.madenler);eskiGir(m);envAl(m.envanter);
+const eskiGir=AL.hosgeldin;AL.hosgeldin=function(m){CR.acik=m.craft;yetki=m.yetki;CR.hile={};pilotBitir();for(const id of[...bombalar.keys()])v1Sil(id);madenKur(m.madenler);eskiGir(m);envAl(m.envanter);
   if(m.kodHata)satir('olduren',m.kodHata,'#ff8b7a');if(yetki){satir('olduren',(yetki==='admin'?'Admin':'Hile')+' modu açık','#ffd36b');hileCiz();hP.hidden=false;}};
 AL.envanter=m=>{envAl(m.e);const f=Object.entries(m.fark||{}).filter(x=>x[1]>0).map(([a,n])=>'+'+n+' '+CF.KAYNAK[a]);if(f.length)satir('olduren',f.join(' · '),'#ffd36b');};
 AL.maden=m=>{const q=madenler[m.i];if(q){q.kirik=m.kirik;q.g.visible=!m.kirik;}};
