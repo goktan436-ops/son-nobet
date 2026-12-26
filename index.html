@@ -890,7 +890,7 @@ $('gorus').addEventListener('click',gorusDegistir);
 
 let o,parcalar=[],izler=[];
 let calisiyor=false,basladi=false;
-const tus={};let ateste=false,tetik=false;
+const tus={};let ateste=false,tetik=false,comel=false;
 const joy={x:0,y:0};
 
 function temizle(){[parcalar,izler].forEach(l=>{l.forEach(a=>sahne.remove(a.g));l.length=0;});}
@@ -1017,7 +1017,7 @@ kok.addEventListener('pointerdown',e=>{
  if(e.pointerType=='mouse'||!calisiyor||haritaAcik||e.target.closest('#mini,#harita,#ayarDugme,#gorus,#elDugme,#yuvalar'))return;
  if(!dokunmatik){dokunmatik=true;tusYaz();}
  const id=e.target.id;
- if(id=='ates'){atesId=e.pointerId;atesSon=[e.clientX,e.clientY];ateste=tetik=true;}
+ if(id=='ates'||id=='atesEt'){atesId=e.pointerId;atesSon=[e.clientX,e.clientY];ateste=tetik=true;}
  else if(id=='doldur')doldur();
  else if(id=='durbun')durbunAc(!(durbun||nisanAlma));
  else if(id=='degis')sonraki(1);
@@ -1040,7 +1040,7 @@ function guncelle(dt){
  let ileri=(tus.KeyW||tus.ArrowUp?1:0)-(tus.KeyS||tus.ArrowDown?1:0)-joy.y;
  let yan=(tus.KeyD?1:0)-(tus.KeyA?1:0)+joy.x;
  const u=Math.hypot(ileri,yan);if(u>1){ileri/=u;yan/=u;}
- const hiz=(tus.ShiftLeft||tus.ShiftRight||joy.kos?9:4.5)*dt,s=Math.sin(o.yaw),c=Math.cos(o.yaw);
+ const hiz=(tus.ShiftLeft||tus.ShiftRight||joy.kos?9:4.5)*(comel?.5:1)*dt,s=Math.sin(o.yaw),c=Math.cos(o.yaw);
  const dx=(-s*ileri+c*yan)*hiz,dz=(-c*ileri-s*yan)*hiz;
  if(!carpar(o.x+dx,o.z,.4))o.x+=dx;
  if(!carpar(o.x,o.z+dz,.4))o.z+=dz;
@@ -1735,17 +1735,28 @@ function kureGuncelle(dt){for(let i=kureler.length-1;i>=0;i--){const k=kureler[i
     for(let e=KV.n[f];e>0;e--,n+=3){const x=kvV[n]*b,y=kvV[n+1]*b,z=kvV[n+2]*b,y2=y*c-z*s;p[n]=q.p.x+x*c-y2*s;p[n+1]=q.p.y+x*s+y2*c;p[n+2]=q.p.z+y*s+z*c;}});
   k.mesh.geometry.attributes.position.needsUpdate=true;const m=k.mesh.material;
   if(u<.3)m.color.copy(sicak).lerp(kor,u/.3);else m.color.copy(kor).lerp(kul,Math.min(1,(u-.3)/.3));m.opacity=u<.7?1:(1-u)/.3;}}
-// şarapnel: parça tesirli rokette geniş alana hızla saçılan izler
-const sacilan=[];
-function sarapnel(m,cap){const N=320,yon=[];for(let i=0;i<N;i++){const a=Math.random()*6.283,y=Math.random()*.45-.03,h=1-y*y;yon.push(Math.cos(a)*h,y,Math.sin(a)*h,.55+Math.random()*.55);}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(N*6),3));
-  const c=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xffe08a,transparent:true}));c.position.copy(m);c.frustumCulled=false;const uc=new THREE.Points(g,new THREE.PointsMaterial({color:0x2b2620,size:.32,transparent:true}));uc.frustumCulled=false;c.add(uc);sahne.add(c);sacilan.push({c,yon,cap,t:0});}
-function sarapnelGuncelle(dt){for(let i=sacilan.length-1;i>=0;i--){const s=sacilan[i],u=(s.t+=dt)/.8;
-  if(u>=1){sahne.remove(s.c);s.c.geometry.dispose();s.c.material.dispose();s.c.children[0].material.dispose();sacilan.splice(i,1);continue;}
-  const p=s.c.geometry.attributes.position.array,taban=-s.c.position.y+.05;
-  for(let n=0,j=0;n<s.yon.length;n+=4,j+=6){const r=s.cap*s.yon[n+3]*(1-(1-u)*(1-u)),r0=Math.max(0,r-2.2*(1-u)-.3);
-    for(let e=0;e<3;e++){p[j+e]=s.yon[n+e]*r0;p[j+3+e]=s.yon[n+e]*r;}p[j+1]=Math.max(taban,p[j+1]-u*u);p[j+4]=Math.max(taban,p[j+4]-u*u);}
-  s.c.geometry.attributes.position.needsUpdate=true;s.c.material.opacity=s.c.children[0].material.opacity=Math.min(1,(1-u)*2);}}
+// şarapnel: düzensiz çelik parçaları; hızla savrulur, yavaşlar, düşer, yere çarpınca toz kaldırır
+const sacilan=[],parcaG=new THREE.TetrahedronGeometry(1),parcaM=new THREE.MeshLambertMaterial({color:0x4a4640,emissive:0x120d08}),sK=new THREE.Object3D(),sZ=new THREE.Vector3(0,0,1),sY=new THREE.Vector3();
+function sarapnel(m,cap){const N=170,l=[];
+  for(let i=0;i<N;i++){const a=Math.random()*6.283,y=Math.pow(Math.random(),1.6)*.75-.08,h=Math.sqrt(1-y*y),hz=cap*(2+Math.random()*3.2),b=.035+Math.pow(Math.random(),3)*.13;
+    l.push({p:m.clone(),v:new THREE.Vector3(Math.cos(a)*h*hz,y*hz,Math.sin(a)*h*hz),b:[b*(.5+Math.random()),b*(.4+Math.random()*.6),b*(1+Math.random())],w:[Math.random()*20-10,Math.random()*20-10],r:[Math.random()*6,Math.random()*6],yer:0});}
+  const parca=new THREE.InstancedMesh(parcaG,parcaM,N);parca.frustumCulled=false;sahne.add(parca);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(N*6),3));g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(N*6),3));
+  const iz=new THREE.LineSegments(g,new THREE.LineBasicMaterial({vertexColors:true,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}));iz.frustumCulled=false;sahne.add(iz);
+  sacilan.push({parca,iz,l,t:0,toz:0});if(sacilan.length>3)sarapnelSil(0);}
+function sarapnelSil(i){const s=sacilan[i];sahne.remove(s.parca);sahne.remove(s.iz);s.iz.geometry.dispose();s.iz.material.dispose();if(s.parca.dispose)s.parca.dispose();sacilan.splice(i,1);}
+function sarapnelGuncelle(dt){for(let i=sacilan.length-1;i>=0;i--){const s=sacilan[i];s.t+=dt;if(s.t>2.6){sarapnelSil(i);continue;}
+  const p=s.iz.geometry.attributes.position.array,c=s.iz.geometry.attributes.color.array,sicak=Math.max(0,1-s.t/.55),kuc=s.t<2?1:(2.6-s.t)/.6;
+  s.l.forEach((q,n)=>{let hz=0;
+    if(!q.yer){q.v.y-=16*dt;q.v.multiplyScalar(Math.exp(-3.2*dt));q.p.addScaledVector(q.v,dt);q.r[0]+=q.w[0]*dt;q.r[1]+=q.w[1]*dt;hz=q.v.length();
+      if(q.p.y<.04&&q.v.y<0){q.p.y=.04;if(s.toz<45&&hz>6){s.toz++;dumanEkle(q.p,.12+Math.random()*.16,0x9a8c6e,.5+Math.random()*.6,new THREE.Vector3(q.v.x*.04,.8+Math.random(),q.v.z*.04),.5);}
+        if(q.v.y<-4){q.v.y*=-.25;q.v.x*=.4;q.v.z*=.4;}else q.yer=1;}}
+    sK.position.copy(q.p);
+    if(hz>14){sK.quaternion.setFromUnitVectors(sZ,sY.copy(q.v).divideScalar(hz));sK.scale.set(q.b[0]*kuc,q.b[1]*kuc,q.b[2]*2.2*kuc);}else{sK.rotation.set(q.r[0],q.r[1],0);sK.scale.set(q.b[0]*kuc,q.b[1]*kuc,q.b[2]*kuc);}
+    sK.updateMatrix();s.parca.setMatrixAt(n,sK.matrix);
+    const j=n*6,u=hz>10&&sicak>0?.022:0;p[j]=q.p.x-q.v.x*u;p[j+1]=q.p.y-q.v.y*u;p[j+2]=q.p.z-q.v.z*u;p[j+3]=q.p.x;p[j+4]=q.p.y;p[j+5]=q.p.z;
+    const k=u?sicak:0;c[j]=.5*k;c[j+1]=.12*k;c[j+2]=0;c[j+3]=k;c[j+4]=.72*k;c[j+5]=.3*k;});
+  s.parca.instanceMatrix.needsUpdate=true;s.iz.geometry.attributes.position.needsUpdate=s.iz.geometry.attributes.color.needsUpdate=true;}}
 function patlat(p,no){const T=RT[no],d=Math.hypot(p.x-o.x,p.y-o.y,p.z-o.z),B=T.boyut;
   patlamaSesi(d,T,no);if(d>700)return;
   const b=Math.max(p.y,.35),m=new THREE.Vector3(p.x,b,p.z);
@@ -1755,7 +1766,7 @@ function patlat(p,no){const T=RT[no],d=Math.hypot(p.x-o.x,p.y-o.y,p.z-o.z),B=T.b
   if(no==3){fx(m.clone().add(new THREE.Vector3(0,3,0)),7,0xff7a30,.08);for(let i=0;i<4;i++)fx(m.clone().add(rast(9).setY(Math.random()*2)),3.4,0xff9040,.1+Math.random()*.2);}
   if(no!=4||p.y<2)halka(m,T.cap);
   setTimeout(()=>{for(let i=0;i<9+B*6;i++)dumanEkle(m.clone().add(rast(B*2)),.35+Math.random()*.45*B,i%3?0x4a4540:0x777069,1.6+Math.random()*1.8,rast(3*B).setY(.8+Math.random()*2.2),.5);},260);
-  kureParcala(m,T.cap);if(no==4)sarapnel(m,T.cap);
+  if(no==4){kureParcala(m,T.cap*.35);sarapnel(m,T.cap);for(let i=0;i<14;i++)dumanEkle(m.clone().add(rast(2.5)),.6+Math.random()*.9,i%2?0x2e2b28:0x55504a,1.4+Math.random()*1.4,new THREE.Vector3((Math.random()-.5)*5,.6+Math.random()*2,(Math.random()-.5)*5),.7);}else kureParcala(m,T.cap);
   parcacik(m,0xffb040,14);parcacik(m,0x3b2a1c,14);
   if(p.y<.8){const iz=new THREE.Mesh(izGeo,izMal);iz.rotation.x=-Math.PI/2;iz.position.set(p.x,.03+Math.random()*.01,p.z);iz.scale.setScalar(.9*B+.5);sahne.add(iz);izYer.push(iz);if(izYer.length>14)sahne.remove(izYer.shift());}
   isik.position.set(p.x,b+1,p.z);isik.intensity=3+B*2;isik.distance=18+T.cap*4;
@@ -2383,13 +2394,13 @@ const eskiHar=haritaCiz;haritaCiz=function(){eskiHar();if(!cevrimici)return;cons
 const eskiBuyuk=buyukCiz;buyukCiz=function(){eskiBuyuk();if(!cevrimici)return;const c=$('buyuk'),{w,h}=olcu(),k=c.getContext('2d'),s=pxMetre();
   for(const st of istasyonlar)pompa(k,w/2+(st[0]-gorunum.x)*s,h/2+(st[1]-gorunum.z)*s,10);};
 // ---- zıplama ----
-const zD=ekle('<button class="ag" id="ziplaDugme" hidden style="position:absolute;right:24%;bottom:14px;width:62px;height:50px;padding:0;z-index:3;font-size:11px;touch-action:none">⤒<br>ZIPLA</button>');
+const zD=ekle('<button class="ag" id="ziplaDugme" hidden style="position:absolute;right:24%;bottom:14px;width:62px;height:50px;padding:0;z-index:3;font-size:11px;touch-action:none">ZIPLA</button>');
 bas(zD,()=>tus.Space=true);for(const t of['pointerup','pointercancel','pointerleave'])zD.addEventListener(t,()=>tus.Space=false);
 const eskiEfZ=efektler;efektler=function(dt){eskiEfZ(dt);zD.hidden=!cevrimici||!calisiyor||olu||haritaAcik;
   if(!icP.hidden){const q=sandik.get(+icP.dataset.id);if(!q||olu||Math.hypot(q.x-o.x,q.z-o.z)>3.5)icP.hidden=true;}};
 v1Stil.textContent+='.v1 #ziplaDugme{display:none!important}';
 // ---- tuş yerlerini ayarlama ----
-const TASINIR=['cubuk','ates','doldur','degis','durbun','elDugme','ziplaDugme','insaDugme','craftDugme','hileDugme','kazDugme','ucDugme'];
+const TASINIR=['cubuk','ates','doldur','degis','durbun','elDugme','ziplaDugme','insaDugme','craftDugme','hileDugme','kazDugme','ucDugme','kosDugme','comelDugme','atesEt'];
 cD.id='craftDugme';hD.id='hileDugme';ziplaD.id='ucDugme';
 const yon=()=>innerWidth>innerHeight?'sonNobetTusY':'sonNobetTusD';
 const tusOku=()=>{try{return JSON.parse(oku(yon()))||{};}catch(e){return{};}};
@@ -2418,7 +2429,7 @@ tusD.addEventListener('click',tusDuzenle);
 const tusM=document.createElement('button');tusM.id='tusMenu';tusM.textContent='TUŞ YERLERİ';$('ayarAc').after(tusM);tusM.addEventListener('click',tusDuzenle);tusUygula();addEventListener('resize',tusUygula);
 // ---- yuvarlak tuşlar ----
 {const st=document.createElement('style');st.textContent=`
- #agDugmeler .ag,#ayarDugme,#gorus,#ziplaDugme,#insaDugme,.cd:not(#craftDugme),#kazDugme,#tusMenu,#ayarAc,#envBilgi button,.dugme:not(#ates):not(#degis),#topDug button{
+ #agDugmeler .ag,#ayarDugme,#gorus,#doldur,#durbun,#ucDugme,.ekTus,#ziplaDugme,#insaDugme,.cd:not(#craftDugme),#kazDugme,#tusMenu,#ayarAc,#envBilgi button,.dugme:not(#ates):not(#degis),#topDug button{
   border-radius:50%!important;width:54px!important;height:54px!important;min-width:0;padding:2px!important;box-sizing:border-box;white-space:normal!important;overflow:hidden;
   display:flex;align-items:center;justify-content:center;text-align:center;font:800 10px/1.15 var(--font)!important;color:#f4ead2;text-shadow:0 1px 2px #000;
   background:radial-gradient(circle at 35% 28%,#5b5548,#24211b 62%,#14120e)!important;border:2px solid #b79a5e!important;box-shadow:0 3px 8px #0009,inset 0 1px 3px #fff3!important}
@@ -2427,11 +2438,37 @@ const tusM=document.createElement('button');tusM.id='tusMenu';tusM.textContent='
  #agDugmeler{left:200px!important;top:6px!important;display:flex;gap:6px}#agDugmeler .ag{margin:0}
  #yuvalar button{border-radius:14px!important;background:linear-gradient(#3b372e,#17150f)!important;border:2px solid #b79a5e88!important}#yuvalar button.sec,#yuvalar button[aria-pressed=true],#yuvalar button.secili{border-color:#ffc23d!important;background:linear-gradient(#e0a530,#8a5f10)!important;color:#fff!important}
  #agDugmeler .ag[hidden],#insaDugme[hidden],.cd[hidden],#kazDugme[hidden],#tusMenu[hidden]{display:none!important}
- #insaDugme{top:118px!important}#craftDugme{top:180px!important}#hileDugme{top:240px!important}#kaynak{top:112px!important;left:76px!important;font-size:12px!important;line-height:1.3}
+ #kaynak{font-size:12px!important;line-height:1.3}
  #envBilgi{height:56px!important}#envBilgi button{width:48px!important;height:48px!important}
  #topDug button{width:64px!important;height:64px!important}
  .topta #ates,.topta #topDug{z-index:9!important}
  .durbunde #yuvalar,.durbunde #agDugmeler,.durbunde #insaDugme,.durbunde #craftDugme,.durbunde #hileDugme,.durbunde #kaynak,.durbunde #sohbet,.durbunde #topDug,.durbunde #elDugme,.durbunde #ziplaDugme,.durbunde #canKutu,.durbunde #gorus,.durbunde #ayarDugme,.durbunde #mini,.durbunde #wipeYazi,.durbunde #pusula,.topta #canKutu,.topta #gorus,.topta #ayarDugme,.topta #yuvalar,.topta #agDugmeler,.topta #silahAd,.topta #mermi,.topta #hileDugme{display:none!important}`;
+ document.head.appendChild(st);}
+// ---- ek tuşlar ve görseldeki yerleşim ----
+{const ek=(id,ad,f)=>{const b=ekle('<button class="ag ekTus" id="'+id+'">'+ad+'</button>');if(f)b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();f();b.classList.toggle('acik',id=='kosDugme'?!!tus.ShiftLeft:comel);});return b;};
+ const kos=ek('kosDugme','KOŞ',()=>{tus.ShiftLeft=!tus.ShiftLeft;if(tus.ShiftLeft)comel=false;}),cml=ek('comelDugme','ÇÖMEL',()=>{comel=!comel;if(comel)tus.ShiftLeft=false;});ek('atesEt','ATEŞ ET');
+ const kk=kameraKur;kameraKur=function(){kk();if(comel&&!olu&&!pilot&&!kok.classList.contains('topta'))kam.position.y-=.55;};
+ const ef=efektler;efektler=function(dt){ef(dt);if(olu)comel=false;karakter.scale.y=comel?.72:1;kos.classList.toggle('acik',!!tus.ShiftLeft);cml.classList.toggle('acik',comel);};
+ const svg=p=>'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f4ead2" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>')+'")';
+ const IKN={kosDugme:'<circle cx="15" cy="4" r="2"/><path d="M13 8l-3 5 4 3-1 6M10 13l-3 5H3M13 8l3 4h4M13 8L8 9l-2 3"/>',comelDugme:'<circle cx="11" cy="4" r="2"/><path d="M11 8l-2 6h6l1 6M9 14l-3 6M11 10l4 2 5-1"/>',
+  ziplaDugme:'<path d="M12 21V4M5 11l7-7 7 7"/>',doldur:'<path d="M4 16c0-9 12-12 16-4M20 5v7h-7"/>',atesEt:'<path d="M5 19l-2-2 9-9c3-3 7-5 9-5 0 2-2 6-5 9l-9 9zM8 13l3 3"/>'};
+ const st=document.createElement('style');st.textContent=Object.entries(IKN).map(([i,p])=>`#${i}::before{content:"";flex:none;width:44%;height:40%;margin-bottom:2px;background:${svg(p)} center/contain no-repeat}`).join('')+`
+ .ekTus,#doldur,#ziplaDugme{position:absolute;display:flex!important;flex-direction:column;z-index:3;touch-action:none}
+ .ekTus[hidden],#ziplaDugme[hidden]{display:none!important}
+ #kosDugme{left:141px;bottom:150px;width:50px!important;height:50px!important}#comelDugme{left:141px;bottom:92px;width:50px!important;height:50px!important}
+ #atesEt{right:82px;bottom:32px;width:68px!important;height:68px!important}
+ .ekTus.acik{border-color:#ffc23d!important;background:radial-gradient(circle at 35% 28%,#e0a530,#7a530c)!important}
+ #cubuk{left:22px!important;bottom:92px!important}
+ #ates{right:24px!important;bottom:118px!important;width:86px!important;height:86px!important}#durbun{right:125px!important;bottom:180px!important;width:58px!important;height:58px!important}#doldur{right:125px!important;bottom:114px!important;width:58px!important;height:58px!important}
+ #elDugme{right:208px!important;bottom:146px!important}#ziplaDugme{right:178px!important;bottom:46px!important;width:62px!important;height:62px!important}
+ #degis{left:92px!important;right:auto!important;bottom:22px!important;width:58px!important;height:58px!important}
+ #ayarDugme,#gorus,#agDugmeler .ag,#craftDugme,#hileDugme{width:44px!important;height:44px!important;top:2px!important}
+ #ayarDugme{left:96px!important}#gorus{left:146px!important}#agDugmeler{left:196px!important;top:2px!important;gap:4px!important}
+ #hileDugme.cd{width:44px!important;height:44px!important}
+ #craftDugme{left:292px!important}#hileDugme{left:342px!important;font-size:8px!important}
+ #insaDugme{left:184px!important;top:52px!important}#kaynak{left:64px!important;top:112px!important}
+ #ucDugme{right:150px!important;top:86px!important}
+ .insa #atesEt,.v1 #atesEt,.v1 #kosDugme,.v1 #comelDugme,.durbunde #kosDugme,.durbunde #comelDugme{display:none!important}`;
  document.head.appendChild(st);}
 // ---- resimli düğmeler ----
 const IK=window.IKON;
@@ -2564,8 +2601,8 @@ const eskiEfI=efektler;efektler=function(dt){eskiEfI(dt);
  function puf(p,renk,boy,omur,v){const m=new THREE.Mesh(kureG,new THREE.MeshBasicMaterial({color:renk,transparent:true,depthWrite:false}));m.position.copy(p);sahne.add(m);bulut.push({m,boy,omur,t:0,v:v||V3(0,.5,0)});}
  AL.topates=m=>{const q=toplar.get(m.id),bas=V3(...m.o),d=V3(...m.d),uzak=Math.hypot(bas.x-o.x,bas.z-o.z),g=Math.max(0,1-uzak/400);
   if(q){q.tepme=0;q.hy=m.yaw;q.hp=m.pit;}
-  puf(bas,0xfff2b0,1.4,.09);puf(bas.clone().addScaledVector(d,.8),0xff9a30,1.9,.14);
-  for(let i=0;i<9;i++)puf(bas.clone().addScaledVector(d,Math.random()*2.5),i%2?0xbbb4a8:0x8d867c,.5+Math.random(),1+Math.random(),d.clone().multiplyScalar(2+Math.random()*4).add(V3((Math.random()-.5)*3,Math.random()*1.5,(Math.random()-.5)*3)));
+  const kendi=q&&q===benim;if(!kendi){puf(bas,0xfff2b0,1.4,.09);puf(bas.clone().addScaledVector(d,.8),0xff9a30,1.9,.14);}
+  if(!kendi)for(let i=0;i<9;i++)puf(bas.clone().addScaledVector(d,Math.random()*2.5),i%2?0xbbb4a8:0x8d867c,.5+Math.random(),1+Math.random(),d.clone().multiplyScalar(2+Math.random()*4).add(V3((Math.random()-.5)*3,Math.random()*1.5,(Math.random()-.5)*3)));
   // boş kovan
   if(q){const k=new THREE.Mesh(new THREE.CylinderGeometry(.07,.08,.55,8),new THREE.MeshLambertMaterial({color:0xc9a043}));k.position.set(q.x-d.x*1.2,TP.PIVOT,q.z-d.z*1.2);sahne.add(k);bulut.push({m:k,boy:1,omur:2.5,t:0,v:V3(-d.x*3,2,-d.z*3),kovan:true});}
   const me=new THREE.Mesh(kureG,new THREE.MeshBasicMaterial({color:0xffd060}));me.scale.set(.16,.16,.16);me.position.copy(bas);sahne.add(me);
@@ -2584,7 +2621,7 @@ const eskiEfI=efektler;efektler=function(dt){eskiEfI(dt);
  .topta #topEkran{display:block}#topEkran i,#topEkran b{position:absolute;left:50%;top:50%;background:#111}
  #topEkran i{width:64vmin;height:1.5px;margin-left:-32vmin}#topEkran b{height:64vmin;width:1.5px;margin-top:-32vmin}
  #topEkran span{position:absolute;left:50%;top:calc(50% + 34vmin);transform:translateX(-50%);color:#ffd36b;font-weight:700;text-shadow:0 0 4px #000;white-space:nowrap}
- .topta #nisangah,.topta #elDugme,.topta #ziplaDugme,.topta #ucDugme,.topta #degis,.topta #durbun,.topta #doldur,.topta #insaDugme,.topta #craftDugme,.topta #kaynak{display:none!important}.topta #topDug{left:22%;bottom:28px}`;document.head.appendChild(st);
+ .topta #nisan,.topta #silah,.topta #muhimmat,.topta #kosDugme,.topta #comelDugme,.topta #atesEt,.topta #nisangah,.topta #elDugme,.topta #ziplaDugme,.topta #ucDugme,.topta #degis,.topta #durbun,.topta #doldur,.topta #insaDugme,.topta #craftDugme,.topta #kaynak{display:none!important}.topta #topDug{left:22%;bottom:28px}`;document.head.appendChild(st);
  let dugIm='';
  function dugmeler(l){const im=l.map(a=>a[0]).join();if(im===dugIm)return;dugIm=im;dug.textContent='';
   for(const[ad,is]of l){const b=document.createElement('button');b.textContent=ad;b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();is();});dug.appendChild(b);}}
@@ -2608,7 +2645,7 @@ const eskiEfI=efektler;efektler=function(dt){eskiEfI(dt);
    const k=Math.max(0,(hazir-performance.now())/1000);ekran.lastChild.textContent=k?'Dolduruluyor… '+k.toFixed(1):'HAZIR';}
   let yakin=null,en=6;
   for(const q of toplar.values()){const u=Math.hypot(q.x-o.x,q.z-o.z);if(u<en){en=u;yakin=q;}
-   q.g.visible=u<ayar.cizim+100;
+   q.g.visible=q!==benim&&u<ayar.cizim+100; // nişangahta kendi topun görüşü kapatmasın
    if(q!==benim){const f=Math.atan2(Math.sin(q.hy-q.yaw),Math.cos(q.hy-q.yaw));q.yaw+=f*Math.min(1,dt*8);q.pit+=(q.hp-q.pit)*Math.min(1,dt*8);}
    // kurulma, geri tepme ve dolum animasyonu
    q.kurT=Math.min(1,q.kurT+dt/.9);q.g.scale.setScalar(.3+.7*q.kurT);q.yawG.position.y=(1-q.kurT)*-.6;
@@ -2631,7 +2668,7 @@ const eskiEfI=efektler;efektler=function(dt){eskiEfI(dt);
   const d=TP.yon(benim.yaw,benim.pit),r=[Math.cos(benim.yaw),-Math.sin(benim.yaw)];
   kam.position.set(benim.x-d[0]*.3+r[0]*.55,TP.PIVOT+1.15,benim.z-d[2]*.3+r[1]*.55);kam.rotation.set(benim.pit,benim.yaw,0);
   if(sars>0){kam.rotation.x+=(Math.random()-.5)*.05*sars;kam.rotation.z+=(Math.random()-.5)*.05*sars;sars=Math.max(0,sars-.04);}
-  kam.fov=38;kam.updateProjectionMatrix();elRig.visible=false;eller[o.silah].visible=false;karakter.visible=false;};
+  if(benim.tepme<.3)kam.rotation.x+=(.3-benim.tepme)*.06;kam.fov=38;kam.updateProjectionMatrix();elRig.visible=false;eller[o.silah].visible=false;karakter.visible=false;};
  const craftT=craftCiz;craftCiz=function(){craftT();const u=TP.UCRET,yet=CR.hile.kaynak||Object.keys(u).every(a=>CR.env[a]>=u[a]);
   dugmeEkle(cP,'💥 Flak 88 topu (sende '+(CR.env.top||0)+') — '+ucretYazi(u),()=>gonder('craft'),false,!yet);};
  const hileT=hileCiz;hileCiz=function(){hileT();dugmeEkle(hP,'💥 88mm Flak topu al',()=>gonder('hile'));};
