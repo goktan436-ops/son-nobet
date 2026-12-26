@@ -391,6 +391,12 @@ istasyonlar.forEach((_, s) => sandikDoldur(s));
 // içerik yalnızca kodlu oyunculara gider
 const sandikListe = (p, s) => [...sandiklar].filter(([, q]) => s === undefined || q.s === s).map(([id, q]) => [id, q.s, q.k, p.yetki ? lootYazi(q.loot) : '']);
 const sandikYay = s => { for (const p of oyuncular.values()) gonder(p.ws, { t: 'sandik', s, l: sandikListe(p, s) }); };
+function sandikBak(p, m) { // yanındaki sandığın içini gösterir
+  const q = sandiklar.get(m.id); if (!q || p.olu || Date.now() - (p.bakT || 0) < 300) return;
+  const [x, z] = EV.dunya(istasyonlar[q.s], ...EV.NOKTA[q.k]); if (Math.hypot(p.x - x, p.z - z) > 3.5 || p.y > 4) return;
+  p.bakT = Date.now(); const l = q.loot;
+  gonder(p.ws, { t: 'icerik', id: m.id, l: [l.silah != null ? '🔫 ' + SILAH[l.silah].ad + (silahVar(p, l.silah) ? ' (sende var → 150 Metal)' : '') : '', l.roket ? '🚀 ' + l.roket[1] + ' × roket ' + require('./silah-veri').ROKET_TIPI[l.roket[0]].ad : '', ...Object.entries(l.kaynak).map(([a, n]) => n + ' ' + C.KAYNAK[a])].filter(Boolean) });
+}
 function sandikAc(p, m) {
   const q = sandiklar.get(m.id); if (!q || p.olu || p.el || Date.now() - (p.sandikT || 0) < 400) return;
   const [x, z] = EV.dunya(istasyonlar[q.s], ...EV.NOKTA[q.k]); if (Math.hypot(p.x - x, p.z - z) > 3.5 || p.y > 4) return;
@@ -503,7 +509,7 @@ function hile(p, m) {
   p.hile[m.ad] = !!m.a; gonder(p.ws, { t: 'hile', ad: m.ad, a: !!m.a });
 }
 const isle = {
-  kaz, craft, hile, v1, sandikAc,
+  kaz, craft, hile, v1, sandikAc, sandikBak,
   yap, yukselt, yik, kapiAc, agacKes, insaMod,
   konum(p, m) {
     if (p.olu || m.sira !== p.sira) return;
@@ -644,7 +650,7 @@ function dosyaVer(req, res, tur, ham, zipli, etag) {
   if (gz) baslik['Content-Encoding'] = 'gzip';
   res.writeHead(200, baslik); res.end(gz ? zipli : ham);
 }
-for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'craft.js', 'v1-veri.js', 'benzin.js', 'benzin-veri.js', 'yapi.js', 'yapi-model.js']) {
+for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'craft.js', 'v1-veri.js', 'benzin.js', 'benzin-veri.js', 'ikonlar.js', 'yapi.js', 'yapi-model.js']) {
   const ham = fs.readFileSync(path.join(__dirname, ad));
   EKLER['/' + ad] = [ham, require('zlib').gzipSync(ham), etiket(ham)];
 }
