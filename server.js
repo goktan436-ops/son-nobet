@@ -239,7 +239,7 @@ function varilVur(i, hasar, vuran) {
   const v = W.variller[i]; if (v.kirik) return;
   v.can -= hasar; if (v.can > 0) return;
   v.kirik = true; herkese({ t: 'varil', i, kirik: true }); hurdaEkle(v.x, v.z);
-  if (vuran) kaynakVer(vuran, { metal: 40, kukurt: 20 });
+  if (vuran) kaynakVer(vuran, { metal: 40, kukurt: 20, ...parcaUret(2) });
   setTimeout(() => { v.kirik = false; v.can = 3; herkese({ t: 'varil', i, kirik: false }); }, 90000);
 }
 // ---- roketler: uçuş ve patlama sunucuda hesaplanır ----
@@ -402,10 +402,13 @@ const sandikYeri = q => q.s < 0 ? SN.sandik[q.k] : EV.dunya(istasyonlar[q.s], ..
 const sandiklar = new Map(); // id -> {s, k, loot}
 let sonSandik = 0; const yenileme = new Set();
 const sec = l => l[Math.random() * l.length | 0];
+// rastgele silah parçası
+function parcaUret(n) { const l = {}; while (n-- > 0) { const a = sec(C.PARCA); l[a] = (l[a] || 0) + 1; } return l; }
 function lootUret() {
   const l = { kaynak: {} };
   for (const [a, en, cok] of [['odun', 50, 200], ['tas', 30, 120], ['metal', 30, 100], ['kukurt', 20, 80]]) if (Math.random() < .6) l.kaynak[a] = en + (Math.random() * (cok - en) | 0);
   if (!Object.keys(l.kaynak).length) l.kaynak.odun = 100;
+  Object.assign(l.kaynak, parcaUret(1 + (Math.random() * 3 | 0)));
   if (Math.random() < .2) l.silah = +sec(Object.keys(C.SILAH_TARIF)); // %20 silah
   if (Math.random() < .3) l.roket = [Math.random() * C.ROKET_TARIF.length | 0, 1 + (Math.random() * 2 | 0)]; // %30 roket
   return l;
@@ -506,7 +509,7 @@ function v1Yolla(id, b) { herkese({ t: 'v1d', id, x: yuvarla(b.x), y: yuvarla(b.
 function v1Patla(id, b) {
   bombalar.delete(id); b.p.v1T = Date.now();
   herkese({ t: 'v1p', id, x: yuvarla(b.x), y: yuvarla(Math.max(0, b.y)), z: yuvarla(b.z) });
-  const cap = 35;
+  const cap = 50;
   for (const q of [...oyuncular.values()]) {
     const u = Math.hypot(q.x - b.x, q.y - .75 - b.y, q.z - b.z);
     if (q !== b.p && !q.olu && u < cap) vur(b.p, q, Math.round(500 * (1 - .75 * u / cap)), 'V-1 Bombası', false);
@@ -534,7 +537,7 @@ function hile(p, m) {
   if (!p.yetki) return;
   if (m.ad === 'hepsi') { // bütün silahlar ve roketler
     const k = kasa(p.s); k.s = SILAH.map((s, i) => i).slice(1); k.r = k.r.map(() => 20);
-    k.odun = k.tas = k.metal = k.kukurt = 99999; degisti = true; return envYolla(p);
+    k.odun = k.tas = k.metal = k.kukurt = 99999; for (const a of C.PARCA) k[a] = 999; degisti = true; return envYolla(p);
   }
   if (!HILELER.includes(m.ad)) return;
   p.hile[m.ad] = !!m.a; gonder(p.ws, { t: 'hile', ad: m.ad, a: !!m.a });
@@ -682,7 +685,7 @@ function dosyaVer(req, res, tur, ham, zipli, etag) {
   if (gz) baslik['Content-Encoding'] = 'gzip';
   res.writeHead(200, baslik); res.end(gz ? zipli : ham);
 }
-for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'craft.js', 'v1-veri.js', 'benzin.js', 'benzin-veri.js', 'santral-veri.js', 'santral.js', 'top-ortak.js', 'flak-veri.js', 'ikonlar.js', 'arazi-veri.js', 'arazi.js', 'yapi.js', 'yapi-model.js']) {
+for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'craft.js', 'v1-veri.js', 'benzin.js', 'benzin-veri.js', 'santral-veri.js', 'santral.js', 'top-ortak.js', 'flak-veri.js', 'kure-veri.js', 'komp-ikon.js', 'ikonlar.js', 'arazi-veri.js', 'arazi.js', 'yapi.js', 'yapi-model.js']) {
   const ham = fs.readFileSync(path.join(__dirname, ad));
   EKLER['/' + ad] = [ham, require('zlib').gzipSync(ham), etiket(ham)];
 }
