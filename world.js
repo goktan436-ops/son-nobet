@@ -24,6 +24,10 @@ for (let i = 0; i < 8000 && agaclar.length < 1800; i++) {
     const k = anahtar(x, z); if (!izgara.has(k)) izgara.set(k, []); izgara.get(k).push(t);
   }
 }
+// santralin yerindeki ağaçlar kaldırılır (istemciyle aynı kural)
+const SN = require('./santral');
+for (let i = agaclar.length - 1; i >= 0; i--) if (SN.icinde(agaclar[i].x, agaclar[i].z, 6)) agaclar.splice(i, 1);
+for (const l of izgara.values()) for (let i = l.length - 1; i >= 0; i--) if (SN.icinde(l[i].x, l[i].z, 6)) l.splice(i, 1);
 const variller = [];
 {
   const rast = i => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };

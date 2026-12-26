@@ -102,7 +102,7 @@ setInterval(() => {
 }, 1000);
 // duvarlar mermiyi, roketi ve görüşü keser
 const agacIsini = W.agacaCarpma;
-W.agacaCarpma = (bas, d, en) => yapilar.isin(bas, d, require('./benzin').isin(istasyonlar, bas, d, agacIsini(bas, d, en))).m;
+W.agacaCarpma = (bas, d, en) => yapilar.isin(bas, d, require('./santral').isin(bas, d, require('./benzin').isin(istasyonlar, bas, d, agacIsini(bas, d, en)))).m;
 function envYolla(p, fark) { gonder(p.ws, { t: 'envanter', e: kasa(p.s), fark }); }
 function kaynakVer(p, fark) { const k = kasa(p.s); for (const a in fark) k[a] = Math.max(0, Math.min(99999, k[a] + fark[a])); degisti = true; envYolla(p, fark); }
 const yeter = (p, ucret) => !!p.hile.kaynak || Object.keys(ucret).every(a => kasa(p.s)[a] >= ucret[a]);
@@ -124,7 +124,7 @@ function yapiHasar(q, h) {
   herkese({ t: 'yapidurum', id: q.id, can: q.can, vuruldu: 1 });
 }
 const engelli = (x, z, b) => {
-  if (EV.yakin(istasyonlar, x + b / 2, z + b / 2, 26)) return true;
+  if (EV.yakin(istasyonlar, x + b / 2, z + b / 2, 26) || SN.icinde(x + b / 2, z + b / 2, 8)) return true;
   for (const [ax, az] of [[0, 0], [b, 0], [0, b], [b, b], [b / 2, b / 2]]) if (W.yolUstu(x + ax, z + az)) return true;
   if (Math.abs(x) > W.S - 4 || Math.abs(z) > W.S - 4) return true;
   return W.agaclar.some(t => t.x > x - .4 && t.x < x + b + .4 && t.z > z - .4 && t.z < z + b + .4) || W.variller.some(v => v.x > x - .5 && v.x < x + b + .5 && v.z > z - .5 && v.z < z + b + .5);
@@ -351,6 +351,9 @@ function duvardanGecti(p, m) {
 // ---- benzinlikler ve sandıklar ----
 const EV = require('./benzin');
 const istasyonlar = [];
+const SN = require('./santral');
+// sandık yeri: s = -1 santraldeki sandık
+const sandikYeri = q => q.s < 0 ? SN.sandik[q.k] : EV.dunya(istasyonlar[q.s], ...EV.NOKTA[q.k]);
 {
   const uygun = (s) => {
     for (let lx = -13; lx <= 20; lx += 3) for (let lz = -10; lz <= 11; lz += 3) { const [x, z] = EV.dunya(s, lx, lz); if (W.yolUstu(x, z) || Math.abs(x) > W.S - 5 || Math.abs(z) > W.S - 5) return false; }
@@ -384,22 +387,23 @@ function lootUret() {
 const lootYazi = l => [l.silah != null ? SILAH[l.silah].ad : '', l.roket ? l.roket[1] + ' roket' : '', ...Object.entries(l.kaynak).map(([a, n]) => n + ' ' + C.KAYNAK[a])].filter(Boolean).join(', ');
 function sandikDoldur(s) {
   for (const [id, q] of sandiklar) if (q.s === s) sandiklar.delete(id);
-  const bos = EV.NOKTA.map((_, i) => i);
-  for (let n = 1 + (Math.random() * 3 | 0); n > 0; n--) sandiklar.set(++sonSandik, { s, k: bos.splice(Math.random() * bos.length | 0, 1)[0], loot: lootUret() });
+  const bos = (s < 0 ? SN.sandik : EV.NOKTA).map((_, i) => i);
+  for (let n = s < 0 ? 5 + (Math.random() * 3 | 0) : 1 + (Math.random() * 3 | 0); n > 0; n--) sandiklar.set(++sonSandik, { s, k: bos.splice(Math.random() * bos.length | 0, 1)[0], loot: lootUret() });
 }
 istasyonlar.forEach((_, s) => sandikDoldur(s));
+sandikDoldur(-1);
 // içerik yalnızca kodlu oyunculara gider
 const sandikListe = (p, s) => [...sandiklar].filter(([, q]) => s === undefined || q.s === s).map(([id, q]) => [id, q.s, q.k, p.yetki ? lootYazi(q.loot) : '']);
 const sandikYay = s => { for (const p of oyuncular.values()) gonder(p.ws, { t: 'sandik', s, l: sandikListe(p, s) }); };
 function sandikBak(p, m) { // yanındaki sandığın içini gösterir
   const q = sandiklar.get(m.id); if (!q || p.olu || Date.now() - (p.bakT || 0) < 300) return;
-  const [x, z] = EV.dunya(istasyonlar[q.s], ...EV.NOKTA[q.k]); if (Math.hypot(p.x - x, p.z - z) > 3.5 || p.y > 4) return;
+  const [x, z] = sandikYeri(q); if (Math.hypot(p.x - x, p.z - z) > 3.5 || p.y > 4) return;
   p.bakT = Date.now(); const l = q.loot;
   gonder(p.ws, { t: 'icerik', id: m.id, l: [l.silah != null ? '🔫 ' + SILAH[l.silah].ad + (silahVar(p, l.silah) ? ' (sende var → 150 Metal)' : '') : '', l.roket ? '🚀 ' + l.roket[1] + ' × roket ' + require('./silah-veri').ROKET_TIPI[l.roket[0]].ad : '', ...Object.entries(l.kaynak).map(([a, n]) => n + ' ' + C.KAYNAK[a])].filter(Boolean) });
 }
 function sandikAc(p, m) {
   const q = sandiklar.get(m.id); if (!q || p.olu || p.el || Date.now() - (p.sandikT || 0) < 400) return;
-  const [x, z] = EV.dunya(istasyonlar[q.s], ...EV.NOKTA[q.k]); if (Math.hypot(p.x - x, p.z - z) > 3.5 || p.y > 4) return;
+  const [x, z] = sandikYeri(q); if (Math.hypot(p.x - x, p.z - z) > 3.5 || p.y > 4) return;
   p.sandikT = Date.now(); sandiklar.delete(m.id);
   const l = q.loot, k = kasa(p.s), ver = { ...l.kaynak }, adlar = [];
   if (l.silah != null) { if (silahVar(p, l.silah)) ver.metal = (ver.metal || 0) + 150; else { k.s.push(l.silah); adlar.push(SILAH[l.silah].ad); } }
@@ -416,7 +420,7 @@ const madenler = [];
   let t = 97; const rnd = () => (t = (t * 16807) % 2147483647) / 2147483647;
   for (const [adet, yari] of [[90, 220], [600, W.S - 20]]) for (let n = 0, d = 0; n < adet && d < adet * 20; d++) {
     const x = +((rnd() * 2 - 1) * yari).toFixed(1), z = +((rnd() * 2 - 1) * yari).toFixed(1);
-    if (W.yolUstu(x, z) || EV.yakin(istasyonlar, x, z, 24) || W.agaclar.some(a => Math.hypot(a.x - x, a.z - z) < 3) || madenler.some(m => Math.hypot(m.x - x, m.z - z) < 8)) continue;
+    if (W.yolUstu(x, z) || EV.yakin(istasyonlar, x, z, 24) || SN.icinde(x, z, 4) || W.agaclar.some(a => Math.hypot(a.x - x, a.z - z) < 3) || madenler.some(m => Math.hypot(m.x - x, m.z - z) < 8)) continue;
     madenler.push({ x, z, tur: n++ % 3, can: 5 });
   }
 }
@@ -650,7 +654,7 @@ function dosyaVer(req, res, tur, ham, zipli, etag) {
   if (gz) baslik['Content-Encoding'] = 'gzip';
   res.writeHead(200, baslik); res.end(gz ? zipli : ham);
 }
-for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'craft.js', 'v1-veri.js', 'benzin.js', 'benzin-veri.js', 'ikonlar.js', 'arazi-veri.js', 'arazi.js', 'yapi.js', 'yapi-model.js']) {
+for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'craft.js', 'v1-veri.js', 'benzin.js', 'benzin-veri.js', 'santral-veri.js', 'santral.js', 'ikonlar.js', 'arazi-veri.js', 'arazi.js', 'yapi.js', 'yapi-model.js']) {
   const ham = fs.readFileSync(path.join(__dirname, ad));
   EKLER['/' + ad] = [ham, require('zlib').gzipSync(ham), etiket(ham)];
 }
