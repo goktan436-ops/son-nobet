@@ -2700,6 +2700,7 @@ const eskiEfI=efektler;efektler=function(dt){eskiEfI(dt);
    else if(hayalet){l.push(['✋ KOY',topEl]);l.push(['✖ VAZGEÇ',()=>hayaletAc(false)]);}
    else if(elde){l.push([bosTop()?'✋ DOLDUR':'✖ BIRAK',topEl]);}
    else{if(yakin){l.push(['🎯 TOPA BİN',()=>gonder('bin',{id:yakin.id})]);l.push(['📦 TOPLA',()=>gonder('topla',{id:yakin.id})]);
+      if(bosTop()&&!mermiVar())l.push(['🔨 MERMİ ÜRET',()=>gonder('mermi')]);
       if(bosTop()&&mermiVar())l.push(['✋ MERMİ AL'+(CR.hile.mermi?'':' ('+CR.env.mermi+')'),topEl]);}
     else if(CR.env.top>0)l.push(['💥 TOPU ELE AL ('+CR.env.top+')',()=>hayaletAc(true)]);}}
   dugmeler(l);};
@@ -2721,7 +2722,8 @@ const eskiEfI=efektler;efektler=function(dt){eskiEfI(dt);
 {cP.className='cmenu';for(const t of['pointerdown','pointerup','pointermove','wheel','touchstart','touchmove'])cP.addEventListener(t,e=>e.stopPropagation(),{passive:true});
  const st=document.createElement('style');st.textContent=`
  .cmenu{position:absolute;inset:0;z-index:30;display:grid;grid-template:44px minmax(0,1fr) 58px/136px minmax(0,1fr) 232px;gap:6px;padding:6px 8px;box-sizing:border-box;background:#141b24;color:#eee;font:700 13px var(--font);touch-action:pan-y}
- .cmenu[hidden]{display:none}.cmenu button{font:inherit;color:inherit;border:1px solid #ffffff22;background:#ffffff0f;border-radius:4px;padding:0;cursor:pointer}
+ .cmenu[hidden]{display:none}.cm-izgara,.cm-ic,.cm-kat,.cm-izgara *,.cm-ic *,.cm-kat *{touch-action:none!important}
+ @media(max-height:350px){.cmenu{grid-template-rows:36px minmax(0,1fr)!important}.cm-alt{display:none!important}.cm-bas button{height:34px!important}.cm-kat button{height:38px!important}.cm-izgara{grid-auto-rows:58px!important}.cm-ay{gap:3px!important}.cm-ay .buyuk{display:none}}.cmenu button{font:inherit;color:inherit;border:1px solid #ffffff22;background:#ffffff0f;border-radius:4px;padding:0;cursor:pointer}
  .cm-bas{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;font-size:21px}.cm-bas button{width:48px;height:40px;font-size:20px}.cm-bas span{flex:1;padding-left:14px}
  .cm-kat{display:flex;flex-direction:column;gap:3px;overflow-y:auto;min-height:0}.cm-kat button{flex:none;height:44px;text-align:left;padding-left:10px}.cm-kat button.sec{background:#1d6fc0;border-color:#4aa3f0}
  .cm-izgara{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));grid-auto-rows:70px;gap:4px;overflow-y:auto;min-height:0;align-content:start;touch-action:pan-y}
@@ -2733,6 +2735,11 @@ const eskiEfI=efektler;efektler=function(dt){eskiEfI(dt);
  .cmenu .cm-uret{flex:none;height:36px;background:#4f9a2b;border-color:#7cc552;font-size:17px}.cmenu .cm-uret:disabled{background:#555;border-color:#666;opacity:.65}
  .cm-alt{grid-column:1/-1;display:flex;gap:6px;justify-content:center;overflow-x:auto}.cmenu .cm-alt button{position:relative;width:92px;height:56px;flex:none}.cm-alt img{max-width:92%;max-height:70%;margin-top:8px}.cm-alt small{position:absolute;left:4px;top:2px;font-size:10px}`;
  document.head.appendChild(st);
+ {let y0=0,k=null,t0=0,oynadi=false;
+  cP.addEventListener('pointerdown',e=>{k=e.target.closest('.cm-izgara,.cm-ic,.cm-kat');oynadi=false;if(k){y0=e.clientY;t0=k.scrollTop;}},true);
+  cP.addEventListener('pointermove',e=>{if(!k)return;const d=y0-e.clientY;if(Math.abs(d)>8)oynadi=true;if(oynadi)k.scrollTop=t0+d;},true);
+  for(const t of['pointerup','pointercancel'])cP.addEventListener(t,()=>k=null,true);
+  cP.addEventListener('click',e=>{if(oynadi){e.stopPropagation();e.preventDefault();oynadi=false;}},true);}
  const ACIKLAMA={1:'Seri ateş eden kompakt makineli.',2:'Yakın mesafede çok güçlü.',3:'Dürbünlü keskin nişancı tüfeği.',4:'Ağır vuruşlu tabanca.',5:'Eski usul, tek atışlık güçlü tüfek.',6:'Dengeli saldırı tüfeği.',7:'Uzak mesafeden büyük hasar verir, duvar yıkar.'};
  const KAT=[['hepsi','🔨 ÜRETİM'],['silah','🔫 SİLAHLAR'],['roket','🚀 MÜHİMMAT'],['diger','💥 AĞIR SİLAH']];
  let kat='hepsi',secim='s7';
@@ -2745,7 +2752,7 @@ const eskiEfI=efektler;efektler=function(dt){eskiEfI(dt);
   CF.ROKET_TARIF.forEach((u,i)=>{if(RT_[i])l.push({id:'r'+i,k:'roket',ad:'Roket '+RT_[i].ad,ikon:()=>roketIkon(i),u,adet:(e.r||[])[i]||0,not:'RPG-7 roketi. Patlama yarıçapı '+RT_[i].cap+' m.',uret:()=>agGonder({t:'craft',tur:'roket',i})});});
   l.push({id:'top',k:'diger',ad:'Flak 88 topu',ikon:()=>{if(!ikonlar.top&&CR.topModel)try{ikonlar.top=resimCek(CR.topModel(),160,110,true);}catch(err){console.warn('ikon top',err);}return ikonlar.top;},u:window.TOP.UCRET,adet:e.top||0,not:'Yere kurulur, nişangahtan bakarak ateş edilir.',uret:()=>agGonder({t:'top',a:'craft'})});
   const TO=window.TOP;l.push({id:'mermi',k:'roket',ad:'88mm top mermisi',ikon:()=>{if(!ikonlar.mermi&&CR.mermiModel)try{ikonlar.mermi=resimCek(CR.mermiModel(),160,110,true);}catch(err){console.warn('ikon mermi',err);}return ikonlar.mermi;},u:TO.MERMI,adet:e.mermi||0,not:'Flak 88 için. Topun yanında ✋ ile alıp yüklenir.',uret:()=>agGonder({t:'top',a:'mermi'})});
-  return l;}
+  return l.sort((a,b)=>(b.id==='mermi')-(a.id==='mermi')||(b.id==='top')-(a.id==='top'));}
  craftCiz=function(){const e=CR.env,eski=cP.querySelector('.cm-izgara'),kay=eski?eski.scrollTop:0;cP.textContent='';
   const hepsi=esyalar(),liste=hepsi.filter(x=>kat=='hepsi'||x.k==kat),s=liste.find(x=>x.id===secim)||liste[0];
   const bas=el('div','cm-bas');bas.append(dgm('','‹',()=>cP.hidden=true),el('span','','CRAFT MENÜSÜ'),dgm('','✕',()=>cP.hidden=true));
@@ -2793,9 +2800,8 @@ duz(gok);duz(kam);
  const efOnce=efektler;efektler=function(dt){efOnce(dt);grup.visible=Math.hypot(kam.position.x-SN.x,kam.position.z-SN.z)<ayar.cizim+350;};}
 // eski düz zemin yerine arazi karoları (yaklaştıkça kurulur)
 for(const c of[...sahne.children])if(c.isMesh&&c.geometry.parameters&&c.geometry.parameters.width===12000)sahne.remove(c);
-const tuval=document.createElement('canvas');tuval.width=tuval.height=128;{const k=tuval.getContext('2d');k.fillStyle='#dcdcdc';k.fillRect(0,0,128,128);
-  for(let i=0;i<2600;i++){const v=175+Math.random()*80|0;k.fillStyle=`rgb(${v},${v},${v})`;k.fillRect(Math.random()*128,Math.random()*128,1+Math.random()*2,1+Math.random()*3);}}
-const tane=new THREE.CanvasTexture(tuval);tane.wrapS=tane.wrapT=THREE.RepeatWrapping;tane.repeat.set(32,32);tane.anisotropy=R.capabilities.getMaxAnisotropy();
+const tanePx=new Uint8Array(128*128*4);for(let i=0;i<128*128;i++){const v=Math.random()<.35?175+Math.random()*80|0:220;tanePx.set([v,v,v,255],i*4);}
+const tane=new THREE.DataTexture(tanePx,128,128,THREE.RGBAFormat);tane.wrapS=tane.wrapT=THREE.RepeatWrapping;tane.repeat.set(32,32);tane.magFilter=THREE.LinearFilter;tane.minFilter=THREE.LinearMipmapLinearFilter;tane.generateMipmaps=true;tane.anisotropy=R.capabilities.getMaxAnisotropy();tane.needsUpdate=true;
 const zem=new THREE.MeshLambertMaterial({vertexColors:true,map:tane,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:4});
 const B=250,karo=new Map(),c=new THREE.Color();
 function karoKur(i,j){const g=new THREE.PlaneGeometry(B,B,32,32);g.rotateX(-Math.PI/2);const p=g.attributes.position,cx=(i+.5)*B,cz=(j+.5)*B,rk=new Float32Array(p.count*3);
