@@ -25,7 +25,7 @@ window.GFX = (function () {
   }
   // gürültüyle pürüzlendirilmiş yüksek poligonlu kaya
   function kaya(T) {
-    const g = new T.IcosahedronGeometry(1, 5), p = g.attributes.position, v = new T.Vector3();
+    const g = new T.IcosahedronGeometry(1, matchMedia('(pointer:coarse)').matches ? 2 : 4), p = g.attributes.position, v = new T.Vector3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i);
       const k = 1 + .16 * Math.sin(v.x * 3.1 + v.y * 1.7) * Math.sin(v.z * 2.9 - v.x) + .08 * Math.sin(v.x * 8 + v.z * 5) * Math.sin(v.y * 9 + v.z * 3) + .03 * Math.sin(v.x * 21 + v.y * 17 + v.z * 19);
@@ -42,7 +42,7 @@ window.GFX = (function () {
   }
   // ---- son işlem ----
   function kur(T, R, kam, acikMi, yavasKapat) {
-    const ciz = R.render.bind(R), gl2 = R.capabilities.isWebGL2, derinlikVar = gl2 || R.extensions.has('WEBGL_depth_texture');
+    const ciz = R.render.bind(R), gl2 = R.capabilities.isWebGL2, derinlikVar = !matchMedia('(pointer:coarse)').matches && (gl2 || R.extensions.has('WEBGL_depth_texture'));
     const hedef = (w, h, derin) => {
       const t = new T.WebGLRenderTarget(w, h, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, format: T.RGBAFormat, depthBuffer: !!derin, stencilBuffer: false });
       if (derin && derinlikVar) { t.depthTexture = new T.DepthTexture(w, h); t.depthTexture.type = gl2 ? T.UnsignedIntType : T.UnsignedShortType; }
@@ -98,7 +98,7 @@ window.GFX = (function () {
       }
       R.setRenderTarget(asil); ciz(sh, k);
       parlak.uniforms.t.value = asil.texture; parlak.uniforms.px.value.set(1 / W, 1 / H); gec(parlak, k1);
-      for (const g of [1, 2]) {
+      for (const g of derinlikVar ? [1, 2] : [1.5]) {
         bulanik.uniforms.t.value = k1.texture; bulanik.uniforms.yon.value.set(g / k1.width, 0); gec(bulanik, k2);
         bulanik.uniforms.t.value = k2.texture; bulanik.uniforms.yon.value.set(0, g / k1.height); gec(bulanik, k1);
       }
@@ -110,7 +110,7 @@ window.GFX = (function () {
       gec(son, null);
       // zayıf telefonda uzun süre yavaşsa kendini kapat
       const t = performance.now(), dt = t - onceki; onceki = t;
-      if (dt < 500) { say += dt; yavas += dt > 45 ? dt : 0; if (say > 8000) { if (yavas > say * .7) yavasKapat(); say = yavas = 0; } }
+      if (dt < 500) { say += dt; yavas += dt > 45 ? dt : 0; if (say > 8000) { if (yavas > say * .4) yavasKapat(); say = yavas = 0; } }
     };
   }
   return { normalHarita, kaya, ortam, kur };

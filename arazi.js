@@ -21,6 +21,9 @@
     T.Material.prototype.onBeforeCompile = function (s) { s.uniforms.uYer = { value: doku }; s.uniforms.uYerAc = acik; s.uniforms.uYerKam = kamY; };
     T.ShaderChunk.common += `
 uniform sampler2D uYer; uniform float uYerAc; uniform float uYerKam;
+#ifdef RIJIT
+uniform vec2 uMerkez;
+#endif
 float yerH(vec2 p){ return texture2D(uYer, clamp((p+2000.0)/4000.0,0.0,1.0)*(256.0/257.0)+0.5/257.0).r*90.0; }
 `;
     T.ShaderChunk.project_vertex = `
@@ -30,6 +33,10 @@ vec4 mvPosition = vec4( transformed, 1.0 );
 #endif
 #ifdef DUZ
   mvPosition = modelViewMatrix * mvPosition;
+#elif defined(RIJIT)
+  vec4 dw = modelMatrix * mvPosition;
+  dw.y += (yerH(uMerkez) - uYerKam) * uYerAc;
+  mvPosition = viewMatrix * dw;
 #else
   vec4 dw = modelMatrix * mvPosition;
   dw.y += (yerH(dw.xz) - uYerKam) * uYerAc;
