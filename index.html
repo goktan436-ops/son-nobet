@@ -1751,7 +1751,7 @@ const girdaplar=new Set(),GN=24,girdapM=new THREE.MeshBasicMaterial({vertexColor
 function girdapNokta(sahip,i,p){const d=sahip.gd||(sahip.gd=[]);let g=d[i];
   if(!g||g.bitti){const geo=new THREE.BufferGeometry(),ix=[];geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(GN*6),3));geo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(GN*8),4));
     for(let k=0;k<GN-1;k++){const a=k*2;ix.push(a,a+1,a+2,a+1,a+3,a+2);}geo.setIndex(ix);const me=new THREE.Mesh(geo,girdapM);me.frustumCulled=false;sahne.add(me);g=d[i]={me,l:[],bitti:false};girdaplar.add(g);}
-  const son=g.l[g.l.length-1];if(!son||son.p.distanceTo(p)>.5){g.l.push({p:p.clone(),t:0});if(g.l.length>GN)g.l.shift();}}
+  let son=g.l[g.l.length-1];if(son&&son.p.distanceTo(p)>25){g.l.length=0;son=null;}if(!son||son.p.distanceTo(p)>.5){g.l.push({p:p.clone(),t:0});if(g.l.length>GN)g.l.shift();}}
 const gY=new THREE.Vector3(),gB=new THREE.Vector3(),gC=new THREE.Vector3();
 function girdapGuncelle(dt){for(const g of girdaplar){const l=g.l;for(const n of l){n.t+=dt;n.p.y-=dt*2.5;}while(l.length&&l[0].t>.9)l.shift();
   if(!l.length){g.bitti=true;sahne.remove(g.me);g.me.geometry.dispose();girdaplar.delete(g);continue;}
