@@ -42,10 +42,10 @@ window.GFX = (function () {
   }
   // ---- son işlem ----
   function kur(T, R, kam, acikMi, yavasKapat) {
-    const ciz = R.render.bind(R), gl2 = R.capabilities.isWebGL2, derinlikVar = !matchMedia('(pointer:coarse)').matches && (gl2 || R.extensions.has('WEBGL_depth_texture'));
+    const ciz = R.render.bind(R), gl2 = R.capabilities.isWebGL2, dokuVar = gl2 || R.extensions.has('WEBGL_depth_texture'), derinlikVar = dokuVar && !matchMedia('(pointer:coarse)').matches;
     const hedef = (w, h, derin) => {
       const t = new T.WebGLRenderTarget(w, h, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, format: T.RGBAFormat, depthBuffer: !!derin, stencilBuffer: false });
-      if (derin && derinlikVar) { t.depthTexture = new T.DepthTexture(w, h); t.depthTexture.type = gl2 ? T.UnsignedIntType : T.UnsignedShortType; }
+      if (derin && dokuVar) { t.depthTexture = new T.DepthTexture(w, h); t.depthTexture.type = gl2 ? T.UnsignedIntType : T.UnsignedShortType; }
       return t;
     };
     const vs = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }';

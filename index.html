@@ -2505,7 +2505,11 @@ const grupYap=l=>{const g=new THREE.Group();l.forEach(q=>g.add(parcaYap(q)));ret
 const istKalip=grupYap(EVM.istasyon),sandikKalip=grupYap(EVM.sandik);
 let istasyonlar=[],istG=[];const sandik=new Map(); // id -> {s,x,z,g,yazi,e}
 function sandikSil(id){const q=sandik.get(id);if(q){sahne.remove(q.g);if(q.e)q.e.remove();sandik.delete(id);}}
-function sandikEkle([id,s,k,yazi]){const st=istasyonlar[s],[x,z]=s<0?window.SANTRAL.sandik[k]:EV.dunya(st,...EV.NOKTA[k]),g=sandikKalip.clone();g.position.set(x,.05,z);g.rotation.y=(st?st[2]:0)+k*1.3;sahne.add(g);sandik.set(id,{s,x,z,g,yazi});}
+// sandık, altındaki beton/zemin döşemesinin ÜSTÜNE oturur
+function tabanY(x,z){let y=.07;const G=window.santralGrup;if(G){G.updateMatrixWorld(true);const r=new THREE.Raycaster(),asagi=new THREE.Vector3(0,-1,0);
+  for(const[dx,dz]of[[0,0],[.4,.4],[-.4,.4],[.4,-.4],[-.4,-.4]]){r.set(new THREE.Vector3(x+dx,1.2,z+dz),asagi);const k=r.intersectObject(G,true)[0];if(k&&k.point.y<.8)y=Math.max(y,k.point.y+.02);}}
+  return y;}
+function sandikEkle([id,s,k,yazi]){const st=istasyonlar[s],[x,z]=s<0?window.SANTRAL.sandik[k]:EV.dunya(st,...EV.NOKTA[k]),g=sandikKalip.clone();g.position.set(x,s<0?tabanY(x,z):.07,z);g.scale.setScalar(1.6);g.rotation.y=(st?st[2]:0)+k*1.3;sahne.add(g);sandik.set(id,{s,x,z,g,yazi});}
 function evKur(ist,l){istG.forEach(g=>sahne.remove(g));for(const id of[...sandik.keys()])sandikSil(id);istasyonlar=ist;
   istG=ist.map(([x,z,a])=>{const g=istKalip.clone();g.position.set(x,.03,z);g.rotation.y=a;sahne.add(g);return g;});l.forEach(sandikEkle);}
 AL.sandik=m=>{for(const [id,q] of[...sandik])if(q.s===m.s)sandikSil(id);m.l.forEach(sandikEkle);};
@@ -3153,7 +3157,7 @@ duz(gok);duz(kam);
   g.setAttribute('color',new THREE.BufferAttribute(gol,3));
   const renk=new THREE.Color(q.c[0],q.c[1],q.c[2]).convertLinearToSRGB().multiplyScalar(.78);
   grup.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:renk,vertexColors:true,emissive:renk.clone().multiplyScalar(.07),side:THREE.DoubleSide})));}
- grup.position.set(SN.x,0,SN.z);sahne.add(grup);
+ grup.position.set(SN.x,0,SN.z);sahne.add(grup);window.santralGrup=grup;
  const carpOnce=carpar;carpar=(x,z,r)=>carpOnce(x,z,r)||SN.carp(x,z,.35,o.y-1.65);
  const isinOnce=agacaCarpma;agacaCarpma=(b,d,en)=>SN.isin(b,d,isinOnce(b,d,en));
  const efOnce=efektler;efektler=function(dt){efOnce(dt);grup.visible=Math.hypot(kam.position.x-SN.x,kam.position.z-SN.z)<ayar.cizim+350;};}
