@@ -298,32 +298,41 @@ setInterval(() => {
     if (bitti) { roketler.splice(i, 1); roketPatla(r, hedef); }
   }
 }, 33);
-// ---- Flak 88 topu ----
-const topS = require('./top')({
-  herkese: m => herkese(m), gonder: (w, m) => gonder(w, m), kasa: s => kasa(s), yeter: (p, u) => yeter(p, u), harca: (p, u) => harca(p, u),
-  envYolla: p => envYolla(p), uyar: (p, y) => yapiUyar(p, y), kirlet: () => { degisti = true; }, get oyuncular() { return oyuncular; },
-  uygun: (x, z) => Math.abs(x) < W.S - 5 && Math.abs(z) < W.S - 5 && !SN.icinde(x, z, 2) && !EV.yakin(istasyonlar, x, z, 22),
-  isin(sahip, bas, d, yol) {
+function topIsin(sahip, bas, d, yol) {
     let en = yol + .01, hedef = null;
     if (d.y < -.0001) en = Math.min(en, Math.max(0, bas.y / -d.y));
     en = W.agacaCarpma(bas, d, en);
     for (const b of W.variller) { if (b.kirik) continue; const c = W.silindir(bas, d, b.x, b.z, W.VR, 0, W.VH, en); if (c) en = c.m; }
     for (const q of oyuncular.values()) { if (q.olu || q === sahip) continue; const c = W.silindir(bas, d, q.x, q.z, .6, q.y - GOZ, q.y - GOZ + 1.85, en); if (c) { en = c.m; hedef = q; } }
     return { m: en, hedef };
-  },
-  patlama(sahip, x, y, z, cap, hasar, duvar, hedef) {
+  }
+function topPatlama(sahip, x, y, z, cap, hasar, duvar, hedef, ad = 'Flak 88') {
     for (const q of [...oyuncular.values()]) {
       if (q.olu) continue;
       const u = q === hedef ? 0 : Math.hypot(q.x - x, q.y - .75 - y, q.z - z);
       if (u > cap || q !== hedef && siperde(x, y, z, q)) continue;
-      vur(sahip, q, Math.round(hasar * (1 - .75 * u / cap) * (q === sahip ? .5 : 1)), 'Flak 88', false);
+      vur(sahip, q, Math.round(hasar * (1 - .75 * u / cap) * (q === sahip ? .5 : 1)), ad, false);
     }
     W.variller.forEach((b, i) => { if (!b.kirik && Math.hypot(b.x - x, b.z - z) < cap) varilVur(i, 3, sahip); });
     yapiPatlama({ x, y, z }, { cap, duvar });
   }
+// ---- Flak 88 topu ----
+const topS = require('./top')({
+  herkese: m => herkese(m), gonder: (w, m) => gonder(w, m), kasa: s => kasa(s), yeter: (p, u) => yeter(p, u), harca: (p, u) => harca(p, u),
+  envYolla: p => envYolla(p), uyar: (p, y) => yapiUyar(p, y), kirlet: () => { degisti = true; }, get oyuncular() { return oyuncular; },
+  uygun: (x, z) => Math.abs(x) < W.S - 5 && Math.abs(z) < W.S - 5 && !SN.icinde(x, z, 2) && !EV.yakin(istasyonlar, x, z, 22),
+  isin: (...a) => topIsin(...a), patlama: (...a) => topPatlama(...a)
 });
+// ---- FIM-92 Stinger ----
+const FUZE_NO = SILAH.findIndex(s => s.sinif === 'fuze');
+const fuzeS = require('./fuze')({
+  herkese: m => herkese(m), kasa: s => kasa(s), yeter: (p, u) => yeter(p, u), harca: (p, u) => harca(p, u), envYolla: p => envYolla(p),
+  uyar: (p, y) => yapiUyar(p, y), kirlet: () => { degisti = true; }, get oyuncular() { return oyuncular; }, silahVar: p => silahVar(p, FUZE_NO),
+  isin: (...a) => topIsin(...a), patlama: (...a) => topPatlama(...a), topHasar: (...a) => topS.hasar(...a)
+});
+
 function atis(p, m) {
-  const s = SILAH[m.w]; if (!s || p.olu || p.el || s.sinif === 'roket' || !silahVar(p, m.w)) return;
+  const s = SILAH[m.w]; if (!s || p.olu || p.el || s.sinif === 'roket' || s.sinif === 'fuze' || !silahVar(p, m.w)) return;
   if (!Array.isArray(m.o) || m.o.length !== 3 || !m.o.every(sayi)) return;
   if (!Array.isArray(m.d) || m.d.length < 1 || m.d.length > s.sacma) return;
   const bas = { x: m.o[0], y: m.o[1], z: m.o[2] };
@@ -537,13 +546,13 @@ function hile(p, m) {
   if (!p.yetki) return;
   if (m.ad === 'hepsi') { // bütün silahlar ve roketler
     const k = kasa(p.s); k.s = SILAH.map((s, i) => i).slice(1); k.r = k.r.map(() => 20);
-    k.odun = k.tas = k.metal = k.kukurt = 99999; for (const a of C.PARCA) k[a] = 999; k.mermi = 10; degisti = true; return envYolla(p);
+    k.odun = k.tas = k.metal = k.kukurt = 99999; for (const a of C.PARCA) k[a] = 999; k.mermi = 10; k.fuze = C.FUZE_EN; degisti = true; return envYolla(p);
   }
   if (!HILELER.includes(m.ad)) return;
   p.hile[m.ad] = !!m.a; gonder(p.ws, { t: 'hile', ad: m.ad, a: !!m.a });
 }
 const isle = {
-  kaz, craft, hile, v1, sandikAc, sandikBak, top: (p, m) => topS.istek(p, m),
+  kaz, craft, hile, v1, sandikAc, sandikBak, top: (p, m) => topS.istek(p, m), fuze: (p, m) => fuzeS.istek(p, m),
   yap, yukselt, yik, kapiAc, agacKes, insaMod,
   konum(p, m) {
     if (p.olu || m.sira !== p.sira) return;
@@ -685,7 +694,7 @@ function dosyaVer(req, res, tur, ham, zipli, etag) {
   if (gz) baslik['Content-Encoding'] = 'gzip';
   res.writeHead(200, baslik); res.end(gz ? zipli : ham);
 }
-for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'craft.js', 'v1-veri.js', 'benzin.js', 'benzin-veri.js', 'santral-veri.js', 'santral.js', 'top-ortak.js', 'flak-veri.js', 'kure-veri.js', 'komp-ikon.js', 'mermi-veri.js', 'ikonlar.js', 'arazi-veri.js', 'arazi.js', 'yapi.js', 'yapi-model.js']) {
+for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'craft.js', 'v1-veri.js', 'benzin.js', 'benzin-veri.js', 'santral-veri.js', 'santral.js', 'top-ortak.js', 'flak-veri.js', 'kure-veri.js', 'komp-ikon.js', 'mermi-veri.js', 'fuze-veri.js', 'ikonlar.js', 'arazi-veri.js', 'arazi.js', 'yapi.js', 'yapi-model.js']) {
   const ham = fs.readFileSync(path.join(__dirname, ad));
   EKLER['/' + ad] = [ham, require('zlib').gzipSync(ham), etiket(ham)];
 }
