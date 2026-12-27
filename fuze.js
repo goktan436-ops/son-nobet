@@ -19,7 +19,7 @@ module.exports = c => {
       const f = { n: ++son, sahip: p, x: m.o[0], y: m.o[1], z: m.o[2], d: birim(m.d), aim: birim(m.d), h: m.h | 0, t: 0, an: now };
       ucan.set(f.n, f);
       c.herkese({ t: 'fuzeat', n: f.n, id: p.id, o: m.o, d: f.d, h: f.h });
-      const q = c.oyuncular.get(f.h); if (q) c.uyar(q, '⚠ Füze sana kilitlendi!');
+      const q = f.h < 0 ? (c.hava(f.h) || {}).p : c.oyuncular.get(f.h); if (q) c.uyar(q, '⚠ Füze sana kilitlendi!');
     } else if (m.a === 'yon' && sayi(m.d)) {
       for (const f of ucan.values()) if (f.sahip === p) f.aim = birim(m.d);
     }
@@ -28,13 +28,15 @@ module.exports = c => {
     const now = Date.now();
     for (const f of ucan.values()) {
       const dt = Math.min(.1, (now - f.an) / 1000); f.an = now; f.t += dt;
-      const hiz = Math.min(115, 35 + f.t * 90), q = c.oyuncular.get(f.h);
+      const hiz = Math.min(115, 35 + f.t * 90), q = c.oyuncular.get(f.h), av = f.h < 0 ? c.hava(f.h) : null;
       let hedef = null, bitti = f.t > 9;
       if (f.t > .25) { // motor ateşlenince güdüm başlar
         let n;
-        if (q && !q.olu) n = [q.x - f.x, q.y - .7 - f.y, q.z - f.z];
+        if (av) n = [av.x - f.x, av.y - f.y, av.z - f.z];
+        else if (q && !q.olu) n = [q.x - f.x, q.y - .7 - f.y, q.z - f.z];
         else { const s = f.sahip, u = Math.hypot(f.x - s.x, f.z - s.z) + 40; n = [s.x + f.aim[0] * u - f.x, s.y + f.aim[1] * u - f.y, s.z + f.aim[2] * u - f.z]; }
         if (q && !q.olu && Math.hypot(...n) < 3.5) { hedef = q; bitti = true; }
+        if (av && Math.hypot(...n) < 5) bitti = true;
         n = birim(n);
         const aci = Math.acos(Math.max(-1, Math.min(1, n[0] * f.d[0] + n[1] * f.d[1] + n[2] * f.d[2]))), o = aci > 0 ? Math.min(1, 2.4 * dt / aci) : 1;
         f.d = birim(f.d.map((v, i) => v + (n[i] - v) * o));
