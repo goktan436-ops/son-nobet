@@ -778,7 +778,7 @@ function dosyaVer(req, res, tur, ham, zipli, etag) {
   if (gz) baslik['Content-Encoding'] = 'gzip';
   res.writeHead(200, baslik); res.end(gz ? zipli : ham);
 }
-for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'craft.js', 'v1-veri.js', 'benzin.js', 'benzin-veri.js', 'santral-veri.js', 'santral.js', 'top-ortak.js', 'flak-veri.js', 'kure-veri.js', 'komp-ikon.js', 'mermi-veri.js', 'fuze-veri.js', 'heli-veri.js', 'silah-ikon.js', 'ikonlar.js', 'arazi-veri.js', 'arazi.js', 'yapi.js', 'yapi-model.js']) {
+for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js', 'craft.js', 'v1-veri.js', 'benzin.js', 'benzin-veri.js', 'santral-veri.js', 'santral.js', 'top-ortak.js', 'flak-veri.js', 'kure-veri.js', 'komp-ikon.js', 'mermi-veri.js', 'fuze-veri.js', 'heli-veri.js', 'silah-ikon.js', 'gfx.js', 'ikonlar.js', 'arazi-veri.js', 'arazi.js', 'yapi.js', 'yapi-model.js']) {
   const ham = fs.readFileSync(path.join(__dirname, ad));
   EKLER['/' + ad] = [ham, require('zlib').gzipSync(ham), etiket(ham)];
 }
