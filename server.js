@@ -68,6 +68,7 @@ const veriHali = () => {
 function yerKaydet(p) { // çıktığın yerde uyuyarak kalır, girince oradan devam edersin
   if (p.test) return; const k = kasa(p.s); k.ad = p.ad;
   if (p.olu) { delete k.poz; delete k.can; return; }
+  k.zaman = Date.now();
   k.poz = [p.x, p.heli ? GOZ : p.y, p.z, p.yaw].map(v => +v.toFixed(2)); k.can = p.can;
 }
 function sifrele(o) {
@@ -255,8 +256,84 @@ function gecmisKonum(p, an) {
   for (let i = p.gecmis.length - 1; i >= 0; i--) if (p.gecmis[i].t <= an) return p.gecmis[i];
   return p.gecmis[0] || p;
 }
+// ---- uyuyanlar (çıkmış oyuncuların yerdeki bedeni): vurulabilir ----
+function uyuyanKayitlar() {
+  const acik = new Set(), adlar = new Set();
+  for (const p of oyuncular.values()) { acik.add(p.s); adlar.add(p.ad); }
+  // aynı isimden yalnız en son çıkan görünür (farklı tarayıcıdan girenler çoğalmasın)
+  return [...kasalar].filter(([s, k]) => k.poz && k.ad && s[0] !== 'T' && !acik.has(s))
+    .sort((a, b) => (b[1].zaman || 0) - (a[1].zaman || 0))
+    .filter(([, k]) => !adlar.has(k.ad) && adlar.add(k.ad)).slice(0, 60);
+}
+const uyuMap = new Map();
+function hedefler() {
+  const l = [...oyuncular.values()];
+  for (const [s, k] of uyuyanKayitlar()) {
+    let q = uyuMap.get(s);
+    if (!q) uyuMap.set(s, q = { uyuyan: true, id: 0, s, hile: {}, koruma: 0, ws: { readyState: 0 }, gecmis: [], olu: false });
+    Object.assign(q, { k, ad: k.ad, x: k.poz[0], y: k.poz[1], z: k.poz[2] }); l.push(q);
+  }
+  return l;
+}
+const boy = q => q.uyuyan ? .6 : 1.85, en_ = (q, r) => q.uyuyan ? .8 : r;
+// ---- çantalar: yere atılan ve ölünce düşen eşyalar ----
+const cantalar = new Map(); let sonCanta = 0;
+const cantaListe = () => [...cantalar].map(([id, c]) => [id, c.x, c.y, c.z, c.ad]);
+const cantaYay = () => herkese({ t: 'cantalar', l: cantaListe() });
+const bosIc = () => ({ s: [], r: C.ROKET_TARIF.map(() => 0), m: {} });
+const bosMu = ic => !ic.s.length && !ic.r.some(n => n > 0) && !Object.values(ic.m).some(n => n > 0);
+function cantaKoy(ic, x, y, z, ad) {
+  if (bosMu(ic)) return;
+  cantalar.set(++sonCanta, { x: +x.toFixed(2), y: +Math.max(0, y).toFixed(2), z: +z.toFixed(2), ad, ic, t: Date.now() });
+  if (cantalar.size > 150) cantalar.delete(cantalar.keys().next().value);
+  cantaYay();
+}
+function hepsiniDusur(k, x, y, z, ad) {
+  const ic = bosIc();
+  ic.s = k.s.splice(0); ic.r = k.r.slice(); k.r = k.r.map(() => 0);
+  for (const a in k) if (typeof k[a] === 'number' && !['can', 'zaman'].includes(a)) { if (k[a] > 0) ic.m[a] = k[a]; k[a] = 0; }
+  cantaKoy(ic, x, y, z, ad); degisti = true;
+}
+function esyaAt(p, m) {
+  if (p.olu || p.test || p.heli || typeof m.k !== 'string' || Date.now() - (p.atT || 0) < 250) return;
+  const k = kasa(p.s), ic = bosIc(), silah = /^s(\d+)$/.exec(m.k), roket = /^r(\d+)$/.exec(m.k);
+  let n = Math.max(1, Math.min(99999, m.n | 0));
+  if (silah) { const i = k.s.indexOf(+silah[1]); if (i < 0) return; ic.s = k.s.splice(i, 1); }
+  else if (roket) { const i = +roket[1]; n = Math.min(n, k.r[i] || 0); if (!(n > 0)) return; k.r[i] -= n; ic.r[i] = n; }
+  else if (Object.prototype.hasOwnProperty.call(C.KAYNAK, m.k)) { n = Math.min(n, k[m.k] || 0); if (!(n > 0)) return; k[m.k] -= n; ic.m[m.k] = n; }
+  else return;
+  p.atT = Date.now(); degisti = true;
+  cantaKoy(ic, p.x - Math.sin(p.yaw) * 1.5, p.y - GOZ, p.z - Math.cos(p.yaw) * 1.5, p.ad);
+  envYolla(p);
+}
+function cantaAl(p, m) {
+  const c = cantalar.get(m.id); if (!c || p.olu || p.test || p.heli) return;
+  if (Math.hypot(p.x - c.x, p.z - c.z) > 3.5 || Math.abs(p.y - GOZ - c.y) > 3) return;
+  const k = kasa(p.s), ic = c.ic, fark = {};
+  ic.s = ic.s.filter(w => k.s.includes(w) || !k.s.push(w)); // sende olan silah çantada kalır
+  ic.r = ic.r.map((n, i) => { const a = Math.max(0, Math.min(n, 20 - (k.r[i] || 0))); k.r[i] = (k.r[i] || 0) + a; return n - a; });
+  for (const a in ic.m) {
+    const sinir = a === 'fuze' ? C.FUZE_EN : 99999, al = Math.max(0, Math.min(ic.m[a], sinir - (k[a] || 0)));
+    k[a] = (k[a] || 0) + al; ic.m[a] -= al; if (al && C.KAYNAK[a]) fark[a] = al;
+  }
+  degisti = true; if (bosMu(ic)) cantalar.delete(m.id);
+  envYolla(p, fark); cantaYay();
+}
+setInterval(() => { let d = false; for (const [id, c] of cantalar) if (Date.now() - c.t > 900000) { cantalar.delete(id); d = true; } if (d) cantaYay(); }, 30000);
 function vur(atan, hedef, hasar, silah, kafa) {
   if (atan.test && !hedef.test) return;
+  if (hedef.uyuyan) {
+    const k = hedef.k, ad = SILAH[silah] ? SILAH[silah].ad : silah;
+    if (!k.poz) return;
+    k.can = (k.can ?? 100) - hasar; degisti = true;
+    gonder(atan.ws, { t: 'isabet', kafa, hasar });
+    if (k.can > 0) return;
+    hepsiniDusur(k, hedef.x, hedef.y - GOZ, hedef.z, hedef.ad);
+    delete k.poz; delete k.can; atan.kill++;
+    for (const x of kasalar.values()) if (x !== k && x.ad === k.ad) delete x.poz; // gizli kopya bedenler geri gelmesin
+    herkese({ t: 'oldurme', atan: atan.ad, olen: hedef.ad + ' (uyuyordu)', silah: ad, kafa });
+    skorGonder(); uyuyanYay(); return;
+  }
   if (hedef.heli && silah !== 'Helikopter düştü') return; // zırhlı kokpit: hasarı helikopter alır
   if (hedef.olu || hedef.hile.olumsuz || Date.now() < hedef.koruma) return;
   hedef.can -= hasar;
@@ -265,6 +342,7 @@ function vur(atan, hedef, hasar, silah, kafa) {
   if (hedef.can > 0) { gonder(hedef.ws, { t: 'can', can: hedef.can }); return; }
   hedef.can = 0; hedef.olu = true; hedef.olum++; if (atan !== hedef) atan.kill++;
   elindekiniBirak(hedef);
+  if (!hedef.test && CRAFT_ACIK) { hepsiniDusur(kasa(hedef.s), hedef.x, hedef.y - GOZ, hedef.z, hedef.ad); envYolla(hedef); }
   gonder(hedef.ws, { t: 'oldun', kim: atan.ad, silah: SILAH[silah] ? SILAH[silah].ad : silah });
   herkese({ t: 'oldurme', atan: atan.ad, olen: hedef.ad, silah: SILAH[silah] ? SILAH[silah].ad : silah, kafa });
   skorGonder();
@@ -298,9 +376,9 @@ function roket(p, m) {
 function roketPatla(r, hedef) {
   const T = RT[r.tip];
   herkese({ t: 'patla', id: r.sahip.id, n: r.n, tip: r.tip, p: [+r.x.toFixed(2), +r.y.toFixed(2), +r.z.toFixed(2)] });
-  for (const q of [...oyuncular.values()]) {
+  for (const q of hedefler()) {
     if (q.olu) continue;
-    const u = q === hedef ? 0 : Math.hypot(q.x - r.x, q.y - .75 - r.y, q.z - r.z);
+    const u = q === hedef || q.s === hedef?.s ? 0 : Math.hypot(q.x - r.x, q.y - .75 - r.y, q.z - r.z);
     if (u > T.cap || q !== hedef && siperde(r.x, r.y, r.z, q)) continue;
     let h = T.hasar * (1 - .75 * u / T.cap); if (q === r.sahip) h *= .5; // kendine yarım hasar
     vur(r.sahip, q, Math.round(h), RPG_NO, false);
@@ -322,9 +400,9 @@ setInterval(() => {
       en = W.agacaCarpma(bas, d, en);
       for (const b of W.variller) { if (b.kirik) continue; const c = W.silindir(bas, d, b.x, b.z, W.VR, 0, W.VH, en); if (c) en = c.m; }
       en = heliS.isin(r.sahip, bas, d, en);
-      for (const q of oyuncular.values()) {
+      for (const q of hedefler()) {
         if (q.olu || q === r.sahip) continue;
-        const c = W.silindir(bas, d, q.x, q.z, .5, q.y - GOZ, q.y - GOZ + 1.85, en); if (c) { en = c.m; hedef = q; }
+        const c = W.silindir(bas, d, q.x, q.z, en_(q, .5), q.y - GOZ, q.y - GOZ + boy(q), en); if (c) { en = c.m; hedef = q; }
       }
       bitti = en < yol; const git = bitti ? en : yol;
       if (bitti && !hedef) r.parca = yapilar.isin(bas, d, git + .05).p;
@@ -339,12 +417,12 @@ function topIsin(sahip, bas, d, yol) {
     if (d.y < -.0001) en = Math.min(en, Math.max(0, bas.y / -d.y));
     en = W.agacaCarpma(bas, d, en);
     for (const b of W.variller) { if (b.kirik) continue; const c = W.silindir(bas, d, b.x, b.z, W.VR, 0, W.VH, en); if (c) en = c.m; }
-    for (const q of oyuncular.values()) { if (q.olu || q === sahip) continue; const c = W.silindir(bas, d, q.x, q.z, .6, q.y - GOZ, q.y - GOZ + 1.85, en); if (c) { en = c.m; hedef = q; } }
+    for (const q of hedefler()) { if (q.olu || q === sahip) continue; const c = W.silindir(bas, d, q.x, q.z, en_(q, .6), q.y - GOZ, q.y - GOZ + boy(q), en); if (c) { en = c.m; hedef = q; } }
     const hv = heliS.isin(sahip, bas, d, en); if (hv < en) { en = hv; hedef = null; }
     return { m: en, hedef };
   }
 function topPatlama(sahip, x, y, z, cap, hasar, duvar, hedef, ad = 'Flak 88') {
-    for (const q of [...oyuncular.values()]) {
+    for (const q of hedefler()) {
       if (q.olu) continue;
       const u = q === hedef ? 0 : Math.hypot(q.x - x, q.y - .75 - y, q.z - z);
       if (u > cap || q !== hedef && siperde(x, y, z, q)) continue;
@@ -410,11 +488,11 @@ function atis(p, m) {
       const b = W.variller[i]; if (b.kirik) continue;
       const c = W.silindir(bas, d, b.x, b.z, W.VR, 0, W.VH, en); if (c) { en = c.m; varil = i; }
     }
-    for (const q of oyuncular.values()) {
+    for (const q of hedefler()) {
       if (q === p || q.olu) continue;
       const g = gecmisKonum(q, an), ayak = g.y - GOZ;
-      const c = W.silindir(bas, d, g.x, g.z, .4, ayak, ayak + 1.85, en);
-      if (c) { en = c.m; hedef = q; varil = -1; kafa = c.y > ayak + 1.48; }
+      const c = W.silindir(bas, d, g.x, g.z, en_(q, .4), ayak, ayak + boy(q), en);
+      if (c) { en = c.m; hedef = q; varil = -1; kafa = !q.uyuyan && c.y > ayak + 1.48; }
     }
     son.push([+(bas.x + d.x * en).toFixed(2), +(bas.y + d.y * en).toFixed(2), +(bas.z + d.z * en).toFixed(2)]);
     if (hedef) { const h = hasarlar.get(hedef) || { h: 0, kafa: false }; h.h += Math.round(s.hasar * (kafa ? 1.7 : 1)); h.kafa = h.kafa || kafa; hasarlar.set(hedef, h); }
@@ -576,7 +654,7 @@ function v1Patla(id, b) {
   bombalar.delete(id); b.p.v1T = Date.now();
   herkese({ t: 'v1p', id, x: yuvarla(b.x), y: yuvarla(Math.max(0, b.y)), z: yuvarla(b.z) });
   const cap = 50;
-  for (const q of [...oyuncular.values()]) {
+  for (const q of hedefler()) {
     const u = Math.hypot(q.x - b.x, q.y - .75 - b.y, q.z - b.z);
     if (q !== b.p && !q.olu && u < cap) vur(b.p, q, Math.round(500 * (1 - .75 * u / cap)), 'V-1 Bombası', false);
   }
@@ -610,7 +688,7 @@ function hile(p, m) {
   p.hile[m.ad] = !!m.a; gonder(p.ws, { t: 'hile', ad: m.ad, a: !!m.a });
 }
 const isle = {
-  kaz, craft, hile, v1, heli: (p, m) => heliS.istek(p, m), sandikAc, sandikBak, top: (p, m) => { if (!(p.test && m.a === 'koy')) topS.istek(p, m); }, fuze: (p, m) => fuzeS.istek(p, m),
+  kaz, craft, hile, v1, heli: (p, m) => heliS.istek(p, m), sandikAc, sandikBak, at: esyaAt, canta: cantaAl, top: (p, m) => { if (!(p.test && m.a === 'koy')) topS.istek(p, m); }, fuze: (p, m) => fuzeS.istek(p, m),
   yap: (p, m) => { if (!p.test) yap(p, m); }, yukselt, yik, kapiAc, agacKes, insaMod,
   konum(p, m) {
     if (p.olu || m.sira !== p.sira) return;
@@ -635,7 +713,7 @@ const isle = {
     const sn = Math.sin(m.yaw), cs = Math.cos(m.yaw);
     const uzaklik = (x, z, r) => { const dx = x - p.x, dz = z - p.z, l = Math.hypot(dx, dz); return l < s.menzil + r && (-sn * dx - cs * dz) / (l || 1) > .4 ? l : Infinity; };
     let hedef = null, en = Infinity;
-    for (const q of oyuncular.values()) {
+    for (const q of hedefler()) {
       if (q === p || q.olu || Math.abs(q.y - p.y) > 1.6) continue;
       const l = uzaklik(q.x, q.z, .6); if (l < en && W.agacaCarpma(p, { x: (q.x - p.x) / (l || 1), y: 0, z: (q.z - p.z) / (l || 1) }, l) >= l) { en = l; hedef = q; }
     }
@@ -691,8 +769,7 @@ function komut(p, yazi) {
   h.ws.close(); herkese({ t: 'bilgi', yazi: h.ad + (k === 'at' ? ' atıldı' : ' yasaklandı') });
 }
 function uyuyanlar() {
-  const acik = new Set([...oyuncular.values()].map(p => p.s));
-  return [...kasalar].filter(([s, k]) => k.poz && k.ad && s[0] !== 'T' && !acik.has(s)).slice(-60).map(([, k]) => [...k.poz, k.ad]);
+  return uyuyanKayitlar().map(([, k]) => [...k.poz, k.ad]);
 }
 const uyuyanYay = () => herkese({ t: 'uyuyanlar', l: uyuyanlar() });
 if (YEDEK_ANAHTAR) {
@@ -706,15 +783,25 @@ if (YEDEK_ANAHTAR) {
 }
 // ücretsiz Render 15 dakika boş kalınca uyuyup dosyaları siler: kendini uyanık tut
 if (process.env.RENDER_EXTERNAL_URL) setInterval(() => fetch(process.env.RENDER_EXTERNAL_URL + '/api/servers').catch(() => {}), 600000);
+function ayril(p) {
+  if (!oyuncular.has(p.id)) return;
+  elindekiniBirak(p); yerKaydet(p); degisti = true; if (p.heli) heliS.birak(p); if (p.test) kasalar.delete(p.s); oyuncular.delete(p.id); sonHal.delete(p.id);
+  uyuyanYay();
+  herkese({ t: 'bilgi', yazi: p.ad + ' ayrıldı' }); herkese({ t: 'cikti', id: p.id }); skorGonder();
+}
 function katil(ws, m) {
   if (yasakli.has(ws.ip)) { gonder(ws, { t: 'atildi', yazi: 'Bu sunucudan yasaklısın' }); ws.close(); return null; }
+  const anahtar = typeof m.anahtar === 'string' && /^[a-z0-9]{8,40}$/.test(m.anahtar) ? m.anahtar : crypto.randomBytes(12).toString('hex');
+  const cihaz = crypto.createHash('sha1').update(anahtar).digest('hex').slice(0, 10);
+  for (const q of [...oyuncular.values()]) if (q.cihaz === cihaz) {
+    ayril(q); gonder(q.ws, { t: 'atildi', yazi: 'Bu cihazdan tekrar girildi' }); q.ws.close();
+  }
   if (oyuncular.size >= MAX) { gonder(ws, { t: 'dolu', max: MAX }); ws.close(); return null; }
   let ad = String(m.ad || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 16) || 'Oyuncu';
   const kullanilan = new Set([...oyuncular.values()].map(p => p.ad));
   for (let i = 2, kok = ad; kullanilan.has(ad); i++) ad = kok + ' ' + i;
   const p = { id: ++sonId, ws, ikili: m.v === 2, etkin: Date.now(), ip: ws.ip, ad, yaw: 0, pit: 0, w: 0, kill: 0, olum: 0, el: false, sira: 0, hile: {} };
-  const anahtar = typeof m.anahtar === 'string' && /^[a-z0-9]{8,40}$/.test(m.anahtar) ? m.anahtar : crypto.randomBytes(12).toString('hex');
-  p.s = crypto.createHash('sha1').update(anahtar).digest('hex').slice(0, 10);
+  p.s = p.cihaz = cihaz;
   const kk = kodKontrol(p.ip, p.s, m.kod); p.yetki = kk.yetki || null; p.admin = p.yetki === 'admin';
   if (m.test) { // test alanı: kalıcı olmayan ayrı envanter, hazır silahlar
     p.test = true; p.s = 'T' + p.id; p.hile = { mermi: true, olumsuz: true, kaynak: true };
@@ -726,7 +813,7 @@ function katil(ws, m) {
   oyuncular.set(p.id, p);
   setImmediate(uyuyanYay);
   gonder(ws, {
-    devam: !!p.devam, uyuyanlar: uyuyanlar(),
+    devam: !!p.devam, uyuyanlar: uyuyanlar(), cantalar: cantaListe(),
     yapilar: [...yapilar.hepsi.values()].map(acikHal), ben: p.s, envanter: kasa(p.s), craft: CRAFT_ACIK, yetki: p.yetki, kodHata: kk.hata,
     istasyonlar, sandiklar: sandikListe(p),
     madenler: madenler.map(q => [q.x, q.z, q.tur, q.can > 0 ? 0 : 1]),
@@ -834,6 +921,8 @@ if (AFK_MS) setInterval(() => {
   }
 }, Math.min(10000, AFK_MS / 2));
 const wss = new WebSocketServer({ server: web, path: '/ws', maxPayload: 4096, perMessageDeflate: false });
+// kopmuş (yanıt vermeyen) bağlantılar hayalet oyuncu olarak kalmasın
+setInterval(() => { for (const ws of wss.clients) { if (ws.canli === false) { ws.terminate(); continue; } ws.canli = false; ws.ping(); } }, 25000);
 wss.on('connection', (ws, req) => {
   // Render gibi vekil sunucu arkasında gerçek adres bu başlıkta gelir
   ws.ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
@@ -853,11 +942,9 @@ wss.on('connection', (ws, req) => {
   });
   ws.on('close', () => {
     clearTimeout(bekleme);
-    if (!p || !oyuncular.has(p.id)) return;
-    elindekiniBirak(p); yerKaydet(p); degisti = true; if (p.heli) heliS.birak(p); if (p.test) kasalar.delete(p.s); oyuncular.delete(p.id); sonHal.delete(p.id);
-    uyuyanYay();
-    herkese({ t: 'bilgi', yazi: p.ad + ' ayrıldı' }); herkese({ t: 'cikti', id: p.id }); skorGonder();
+    if (p) ayril(p);
   });
+  ws.canli = true; ws.on('pong', () => { ws.canli = true; });
 });
 
 // Konumlar: yeni istemciye oyuncu başına 13 bayt. 30 kişiyi geçince ayrıca uzaktakiler

@@ -2720,6 +2720,7 @@ function kare(i){const q=yuva_[i],d=document.createElement('div');d.className='e
 function envCiz(){$('envIzgara').replaceChildren(...Array.from({length:KEMER},(_,i)=>kare(i)));$('envKemer').replaceChildren(...Array.from({length:BOY-KEMER},(_,i)=>kare(KEMER+i)));
   const bil=$('envBilgi'),q=yuva_[secili];bil.textContent=q?esyaAdi(q.k)+(q.n>1?' ×'+q.n:''):'Sürükle: taşı · alt sıra: hızlı kullanım';if(!q)return;
   const dugme=(y,f)=>{const b=document.createElement('button');b.className='ag';b.textContent=y;b.addEventListener('click',f);bil.appendChild(b);};
+  if(cevrimici&&q.k!=='s0')dugme('YERE AT',()=>{agGonder({t:'at',k:q.k,n:q.n});secili=-1;envCiz();});
   if(q.k[0]==='s'&&q.k.length<3)dugme('KUŞAN',()=>kusan(secili));
   else if(q.n>1&&secili<KEMER)dugme('YARIYA BÖL',()=>{const bos=yuva_.findIndex((v,i)=>!v&&i<KEMER);if(bos<0)return;const n=q.n>>1;q.n-=n;yuva_[bos]={k:q.k,n};kaydetCiz();});}
 function kaydetCiz(){esitle();envCiz();}
@@ -3128,6 +3129,25 @@ const hgU=AL.hosgeldin;AL.hosgeldin=function(m){uyan();hgU(m);duzlet(m.istasyonl
 const dgU=AL.dogdun;AL.dogdun=function(m){dgU(m);if(m.yaw!=null)o.yaw=m.yaw;if(m.can)can=m.can;};
 const olU=AL.oldun;AL.oldun=m=>{uyan();if(olU)olU(m);};
 AL.yedek=m=>yaz('sonNobetYedek',m.v);
+}
+// ---- çantalar (atılan / ölenden düşen eşyalar) ----
+{
+const cantalar=new Map(),torbaM=new THREE.MeshLambertMaterial({color:0x8a6a3a,emissive:0x2a1e0c}),ipM=new THREE.MeshLambertMaterial({color:0x2a2018});
+const govde=new THREE.SphereGeometry(.32,10,8),agiz=new THREE.CylinderGeometry(.07,.12,.16,8),ip=new THREE.TorusGeometry(.1,.025,5,10);
+let yakin=null;
+const dgm=ekle('<button class="ag" id="cantaAl" hidden style="position:absolute;left:50%;bottom:225px;transform:translateX(-50%);z-index:5;height:48px;padding:0 18px"></button>');
+function yap(l){for(const c of cantalar.values())sahne.remove(c.g);cantalar.clear();
+  for(const[id,x,y,z,ad]of l){const g=new THREE.Group(),a=new THREE.Mesh(govde,torbaM),b=new THREE.Mesh(agiz,torbaM),c=new THREE.Mesh(ip,ipM);
+    a.scale.set(1,.8,.85);a.position.y=.27;b.position.y=.57;c.position.y=.52;c.rotation.x=Math.PI/2;g.add(a,b,c);g.position.set(x,y,z);sahne.add(g);cantalar.set(id,{g,x,y,z,ad});}}
+const al=()=>{if(yakin!==null&&!olu)agGonder({t:'canta',id:yakin});};
+for(const t of['pointerup'])dgm.addEventListener(t,e=>e.stopPropagation());
+dgm.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();al();});
+AL.cantalar=m=>yap(m.l);
+const efC=efektler;efektler=function(dt){efC(dt);let en=3;yakin=null;
+  if(cevrimici&&calisiyor&&!olu&&!haritaAcik)for(const[id,c]of cantalar){const u=Math.hypot(c.x-o.x,c.z-o.z);if(u<en&&Math.abs(o.y-1.65-c.y)<2.5){en=u;yakin=id;}}
+  dgm.hidden=yakin===null;if(yakin!==null){const y='✋ ÇANTAYI AL · '+cantalar.get(yakin).ad;if(dgm.textContent!==y)dgm.textContent=y;}};
+addEventListener('keydown',e=>{if(e.code==='KeyE'&&!e.repeat&&document.activeElement!==$('sohbetGiris'))al();});
+const hgC=AL.hosgeldin;AL.hosgeldin=function(m){hgC(m);for(const id of[...uzaklar.keys()])uzakSil(id);yap(m.cantalar||[]);};
 }
 // gelişmiş grafik: en dıştaki çizim katmanı
 GFX.kur(THREE,R,kam,()=>ayar.efekt,()=>{ayar.efekt=false;ayarUygula();});
