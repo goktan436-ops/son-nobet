@@ -166,6 +166,7 @@ const KARAKTER={"v":[0.1588,0.0994,-0.0235,0.1013,0.0847,-0.088,0.1308,0.0919,-0
 <script src="v1-veri.js"></script>
 <script src="benzin.js"></script><script src="santral-veri.js"></script><script src="santral.js"></script><script src="top-ortak.js"></script><script src="flak-veri.js"></script><script src="kure-veri.js"></script><script src="komp-ikon.js"></script><script src="mermi-veri.js"></script><script src="fuze-veri.js"></script>
 <script src="heli-veri.js"></script>
+<script src="silah-ikon.js"></script>
 <script src="benzin-veri.js"></script>
 <script src="ikonlar.js"></script>
 <script src="arazi-veri.js"></script>
@@ -1917,7 +1918,7 @@ if(fNo>=0&&FG){
  const lanc=eller[fNo],fm=lanc.children[0].material,fg=parcaGeo(FG),fuzeler=new Map();
  const takF=new THREE.Mesh(fg,fm);takF.visible=false;lanc.add(takF);
  const kilitEl=ekle('<div id="kilit" hidden style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:110px;height:110px;border:2px dashed #7f7;pointer-events:none;z-index:3;color:#7f7;font:700 12px var(--font);text-align:center;white-space:nowrap;text-shadow:0 0 3px #000"><span style="position:absolute;left:50%;top:104%;transform:translateX(-50%)"></span></div>');
- let kilit=0,yonT=0,bip=0,sayac=0;
+ let kilit=0,yonT=0,bip=0,sayac=0,aday=0,izle=0,kacik=0;
  const sayim=()=>CR.hile.mermi?99:(CR.env.fuze||0),stinger=()=>o&&o.silah==fNo&&!olu&&!eldeki;
  const ileriYon=()=>{kam.updateMatrixWorld(true);return new THREE.Vector3(0,0,-1).applyQuaternion(kam.quaternion);};
  const atesF=atesEt;atesEt=function(){
@@ -1973,9 +1974,15 @@ if(fNo>=0&&FG){
   let en=.13,h=0,uz=0;
   if(stinger()&&nisanAlma&&cevrimici){const d=ileriYon();for(const[id,u]of uzaklar){const v=new THREE.Vector3(u.x-kam.position.x,u.y-.6-kam.position.y,u.z-kam.position.z),l=v.length();if(l>600||l<8)continue;const a=d.angleTo(v);if(a<en){en=a;h=id;uz=l;}}}
   if(stinger()&&nisanAlma&&cevrimici&&window.HAVA){const d=ileriYon();for(const[id,p]of window.HAVA()){const v=p.clone().sub(kam.position),l=v.length();if(l>900||l<8)continue;const a=d.angleTo(v);if(a<en+.05){en=Math.max(0,a-.05);h=id;uz=l;}}}
-  if(h&&h!==kilit&&ac)ton(ac.currentTime,.18,.25,'square',1800,1800);
-  kilit=h;kilitEl.hidden=!(stinger()&&nisanAlma);
-  if(!kilitEl.hidden){kilitEl.style.borderColor=kilitEl.style.color=h?'#ff5040':'#7f7';kilitEl.style.borderStyle=h?'solid':'dashed';kilitEl.firstChild.textContent=h?'KİLİTLENDİ '+uz.toFixed(0)+' m':'Hedef ara · güdüm: bakışın';}
+  // hedef 3 saniye nişanda tutulunca kilitlenir; kısa titremeler (0,35 sn) süreyi sıfırlamaz
+  if(h&&h===aday){izle+=dt;kacik=0;}
+  else if(aday&&!h&&stinger()&&nisanAlma&&(kacik+=dt)<.35)h=aday;
+  else{aday=h;izle=0;kacik=0;}
+  const tamam=!!h&&izle>=3,yuzde=Math.min(99,izle/3*100|0);
+  if(h&&!tamam&&(bip-=dt)<0){bip=.5-.38*Math.min(1,izle/3);if(ac)ton(ac.currentTime,.06,.2,'square',1100,1100);}
+  if(tamam&&kilit!==h){if(ac)ton(ac.currentTime,.6,.28,'square',1900,1900);if(navigator.vibrate)navigator.vibrate(120);}
+  kilit=tamam?h:0;kilitEl.hidden=!(stinger()&&nisanAlma);
+  if(!kilitEl.hidden){kilitEl.style.borderColor=kilitEl.style.color=tamam?'#ff5040':h?'#ffd36b':'#7f7';kilitEl.style.borderStyle=tamam?'solid':'dashed';kilitEl.firstChild.textContent=tamam?'KİLİTLENDİ '+uz.toFixed(0)+' m':h?'Kilitleniyor %'+yuzde:'Hedef ara · güdüm: bakışın';}
   if(fuzeler.size&&cevrimici&&(yonT-=dt)<0){yonT=.12;if([...fuzeler.values()].some(f=>f.id===benimId))agGonder({t:'fuze',a:'yon',d:ileriYon().toArray().map(v=>+v.toFixed(3))});}
   for(const[n,f]of fuzeler){f.t+=dt;if(f.yerel&&f.t>.25)f.v.setLength(Math.min(115,35+f.t*90));f.p.addScaledVector(f.v,dt);f.me.position.copy(f.p);
    f.me.quaternion.setFromUnitVectors(V(0,0,-1),f.v.clone().normalize());
@@ -2624,8 +2631,9 @@ function resimCek(model,w,h,yan){
   yerAc.value=0;ikonR.render(sh,c);yerAc.value=1;return ikonR.domElement.toDataURL();}
 const POMPA_SVG='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><path d="M6 66L12 48 48 44V58L40 60 20 72Z" fill="#8a5a30"/><path d="M46 42H86V58H62L58 68H50L52 58H46Z" fill="#3c4148"/><path d="M86 43H152V49H86Z" fill="#5a626c"/><path d="M86 51H140V57H86Z" fill="#3c4148"/><path d="M96 49H124V61H96Z" fill="#8a5a30"/><path d="M101 49V61M107 49V61M113 49V61M119 49V61" stroke="#5d3a1c" stroke-width="2"/></svg>');
 function silahIkon(i){if(i==2)return POMPA_SVG; // oyundaki kutu model simgede anlaşılmıyor
+ if(window.SILAH_IKON&&SILAH_IKON['s'+i])return SILAH_IKON['s'+i];
  if(!ikonlar[i])try{ikonlar[i]=resimCek(eller[i],160,100,true);}catch(e){console.warn('ikon',i,e);}return ikonlar[i];}
-function roketIkon(i){const a='r'+i;if(!ikonlar[a]&&CR.roketModel)try{ikonlar[a]=resimCek(CR.roketModel(i),160,110,true);}catch(e){console.warn('ikon',a,e);}return ikonlar[a];}
+function roketIkon(i){const a='r'+i;if(window.SILAH_IKON&&SILAH_IKON[a])return SILAH_IKON[a];if(!ikonlar[a]&&CR.roketModel)try{ikonlar[a]=resimCek(CR.roketModel(i),160,110,true);}catch(e){console.warn('ikon',a,e);}return ikonlar[a];}
 const EMOJI={odun:'🪵',tas:'🪨',metal:'🔩',kukurt:'🟡'};
 const esyaAdi=k=>k[0]==='s'&&k.length<3?SILAH[+k.slice(1)].ad:k[0]==='r'&&k.length<3?'Roket '+((window.ROKET_TIPI||[])[+k.slice(1)]||{}).ad:CF.KAYNAK[k];
 const stE=document.createElement('style');stE.textContent=`
