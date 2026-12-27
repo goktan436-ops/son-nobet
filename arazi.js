@@ -43,7 +43,20 @@ gl_Position = projectionMatrix * mvPosition;
     // yükseltilen nesneler ekran kenarında kaybolmasın
     const eski = T.Frustum.prototype.intersectsSphere;
     T.Frustum.prototype.intersectsSphere = function (s) { s.radius += 70; const r = eski.call(this, s); s.radius -= 70; return r; };
-    return { acik, kamY };
+    // yapıların altını düzle: büyük zemin parçaları ve sandıklar toprağa gömülmesin
+    const asil = H.slice(), adim = 2 * S / (N - 1);
+    function duzle(alanlar) {
+      H.set(asil);
+      for (const [x, z, r] of alanlar) {
+        const y = Math.round(h(x, z) / ENY * 255), ic = r + adim * 1.45, dis = ic + 45;
+        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+          const u = Math.hypot(i * adim - S - x, j * adim - S - z); if (u >= dis) continue;
+          const k = j * N + i, t = u <= ic ? 1 : (dis - u) / (dis - ic); H[k] = Math.round(H[k] + (y - H[k]) * t);
+        }
+      }
+      doku.needsUpdate = true;
+    }
+    return { acik, kamY, duzle };
   }
   window.ARAZI = { S, h, renk, kur };
 })();

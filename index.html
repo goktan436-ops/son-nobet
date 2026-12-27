@@ -11,6 +11,14 @@
 #lobi #tekBasina{border-radius:10px}
 @media(max-height:520px){#lobi h1{font-size:26px!important}#lobi .slogan{display:none}#lobi>div{padding:8px 14px!important;gap:4px!important}#lobi label{margin:2px 0!important}#lobi input:not([type=checkbox]){padding:5px 10px!important}#testDugme{padding:6px;margin:2px 0}#testDugme small{display:none}}
 </style>
+<style>
+#lobi>div{display:grid!important;grid-template-columns:1fr 1fr;gap:6px 18px!important;width:min(720px,96vw)!important;max-width:720px!important;box-sizing:border-box;align-items:start;text-align:left}
+#lobi header{grid-column:1/-1;text-align:center}#lobi section{display:flex;flex-direction:column;gap:6px;min-width:0}#lobi section input:not([type=checkbox]){width:100%;box-sizing:border-box;margin:0}
+#lobi #katilDugme{min-width:110px;font-size:17px}#lobi section p{margin:2px 0;text-align:center}#lobi section a{color:var(--soluk)}#lobi section label a{color:var(--amber)}
+#testDugme,#lobi #tekBasina{width:100%;margin:0}
+#lobi details{background:#0006;border:1px solid #c9a45a44;border-radius:8px;padding:7px 10px;font:600 12px var(--font)}#lobi summary{cursor:pointer}#lobi details ul{margin:6px 0 0;padding-left:16px;line-height:1.5}
+@media(max-width:560px){#lobi>div{grid-template-columns:1fr}}
+</style>
 </head><body>
 <title>Son Nöbet</title>
 <meta name="claude:search" content="Son Nöbet, tarayıcıda oynanan Türkçe 3D birinci şahıs açık arazi oyunu (Rust ve Oxide tarzı), karakterli 3. şahıs ve 1. şahıs görünümlü. Çok büyük, seyrek ağaçlı yeşil bir arazide koşulur, mini harita ve büyük haritayla yön bulunur; tabanca, MAC-10, pompalı, Dragunov ve Desert Eagle ile ateş edilir. Telefonda dokunmatik, bilgisayarda klavye ve fare.">
@@ -188,7 +196,7 @@ let R;
 try{R=new THREE.WebGLRenderer({antialias:true});}catch(e){$('aciklama').textContent='Bu cihaz 3D grafikleri açamadı. Başka bir tarayıcıda dene.';$('basla').hidden=true;return;}
 R.setPixelRatio(Math.min(devicePixelRatio,1.75));
 kok.prepend(R.domElement);
-const{acik:yerAc,kamY:yerKam}=window.ARAZI.kur(THREE);
+const{acik:yerAc,kamY:yerKam,duzle:yerDuzle}=window.ARAZI.kur(THREE);
 const sahne=new THREE.Scene();
 const UFUK=0xbfd9ec;
 sahne.background=new THREE.Color(UFUK);
@@ -1145,16 +1153,21 @@ ekle('<input id="sohbetGiris" maxlength="120" placeholder="Mesaj yaz, Enter ile 
 ekle('<div id="agDugmeler"><button class="ag" id="sohbetDugme">SOHBET</button><button class="ag" id="skorDugme">SKOR</button></div>');
 ekle('<div id="skor" hidden></div>');ekle('<div id="olum" hidden></div>');
 ekle(`<div id="lobi"><div>
-<h1>SON NÖBET</h1><div class="slogan">HAYATTA KAL · İNŞA ET · SAVAŞ</div>
+<header><h1>SON NÖBET</h1><div class="slogan">HAYATTA KAL · İNŞA ET · SAVAŞ</div></header>
+<section>
 <label for="oyuncuAdi">OYUNCU ADIN</label><input id="oyuncuAdi" maxlength="16" autocomplete="off">
 <div id="adresKutu" hidden><label for="adres">SUNUCU ADRESİ</label><input id="adres" placeholder="192.168.1.20:3000" autocomplete="off"></div>
-<div id="sunucuSatir"><div><b id="sunucuAdi">Sunucu aranıyor…</b><small id="sunucuBilgi"></small></div><button id="katilDugme" disabled>KATIL</button></div>
-<button id="testDugme">🚁 TEST ALANI<small>Helikopter uçur, Stinger ile V-1 ve Apache vur</small></button>
+<div id="sunucuSatir"><div><b id="sunucuAdi">Sunucu aranıyor…</b><small id="sunucuBilgi"></small></div><button id="katilDugme" disabled>▶ OYNA</button></div>
 <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="kosulKabul" style="width:20px;height:20px;flex:none"><span><a href="/kosullar" target="_blank" style="color:var(--amber)">Kullanım koşullarını</a> okudum, kabul ediyorum</span></label>
-<label for="kod">KOD (varsa)</label><input id="kod" maxlength="24" autocomplete="off" autocapitalize="characters" placeholder="Kodun">
 <div id="lobiHata"></div>
-<button id="tekBasina">TEK BAŞINA OYNA</button>
-<p><a href="/gizlilik" target="_blank" style="color:var(--soluk)">Gizlilik politikası</a></p>
+</section>
+<section>
+<button id="testDugme">🚁 TEST ALANI<small>Apache uçur · Stinger ile hedef vur</small></button>
+<button id="tekBasina">🎯 TEK BAŞINA OYNA</button>
+<details><summary>❓ NASIL OYNANIR</summary><ul><li>Ağaç ve maden topla, ⚒ menüsünden silah üret.</li><li>İNŞA ile ev kur; evin ve eşyaların wipe gününe kadar kalır.</li><li>Çıkınca karakterin olduğu yerde uyur, girince oradan devam edersin.</li><li>✋ ile sandık aç, helikoptere ve topa bin.</li></ul></details>
+<label for="kod">KOD (varsa)</label><input id="kod" maxlength="24" autocomplete="off" autocapitalize="characters" placeholder="Kodun">
+<p><a href="/gizlilik" target="_blank">Gizlilik politikası</a></p>
+</section>
 </div></div>`);
 const lobiDon=ekle('<button id="ayarAc2" class="ag" style="display:block;margin:8px auto">LOBİYE DÖN</button>',$('icerik'));
 lobiDon.addEventListener('click',()=>location.reload());
@@ -1173,9 +1186,12 @@ function adresler(){
   const a=$('adres').value.trim(),guvenli=/^(https|wss):/.test(a),h=a.replace(/^\w+:\/\//,'').replace(/\/.*$/,'');
   return{api:(guvenli?'https://':'http://')+h+'/api/servers',ws:(guvenli?'wss://':'ws://')+h+'/ws'};}
 let cevrimici=false,ws=null,benimId=0,sira=0,olu=false,can=100,saatFarki=0,skorListe=[],maxOyuncu=50,girdi=false;
+let yedekGiden=0;
 async function listele(){
   if(girdi)return;
   try{const l=await(await fetch(adresler().api,{cache:'no-store'})).json(),s=l[0];
+    // sunucu sıfırdan açıldıysa cihazdaki şifreli yedeği geri yükle
+    if(s.yedekIste&&yedekGiden!==s.acilis){const v=oku('sonNobetYedek');if(v)await fetch(adresler().api.replace('/servers','/yedek'),{method:'POST',body:v});yedekGiden=s.acilis;}
     $('sunucuAdi').textContent=s.ad;$('sunucuBilgi').textContent=s.oyuncu+' / '+s.max+' oyuncu'+(s.oyuncu>=s.max?' · DOLU':'');
     $('katilDugme').disabled=s.oyuncu>=s.max;}
   catch(e){$('sunucuAdi').textContent='Sunucuya ulaşılamıyor';$('sunucuBilgi').textContent='Sunucunun açık olduğundan emin ol';$('katilDugme').disabled=true;}}
@@ -3022,6 +3038,45 @@ R.render=(sh,k)=>{if(k!==kam||!pilot)return cizH(sh,k);
 const girH=AL.hosgeldin;AL.hosgeldin=function(m){in_();liste([]);girH(m);liste(m.heliler||[]);
   if(m.test){setTimeout(()=>CR.testKemer&&CR.testKemer(),300);satir('olduren','TEST ALANI: ✋ ile helikoptere bin · Stinger ile V-1 ve Apache vur','#ffd36b');o.yaw=0;}};
 CR.heliCagir=()=>agGonder({t:'heli',a:'cagir'});
+}
+// ---- arazi düzleme, uyuyan oyuncular, uyanma ekranı ----
+{
+const V=THREE.Vector3;
+const duzlet=ist=>{if(!yerDuzle)return;const l=ist.map(([x,z,a])=>[...EV.dunya([x,z,a],3,0),24]);const S_=window.SANTRAL;if(S_)l.push([S_.x,S_.z,Math.hypot(S_.hx,S_.hz)]);yerDuzle(l);};
+const uyuyan=[];let kalip=null;
+function yatanModel(){
+  if(!kalip){const el=(x)=>({p:[x,.82,.03],f:[0,-1,0],t:[0,0,1]});
+    const r=poz({hareket:0,kos:0,faz:0,zaman:0,egim:0,tufek:0,cokme:0,sol:el(.3),sag:el(-.3)});
+    kalip=new THREE.BufferGeometry();kalip.setAttribute('position',new THREE.BufferAttribute(new Float32Array(r.v),3));kalip.setAttribute('uv',kGeo.attributes.uv);kalip.computeVertexNormals();}
+  const m=new THREE.Mesh(kalip,karakter.material);m.rotation.x=-Math.PI/2;m.position.set(0,.14,.9);m.frustumCulled=false;const g=new THREE.Group();g.add(m);return g;}
+function yatir(x,y,z,yaw){const g=yatanModel();g.position.set(x,Math.max(0,y-1.65),z);g.rotation.y=yaw+Math.PI;sahne.add(g);return g;}
+function uyuyanCiz(l){for(const u of uyuyan){sahne.remove(u.g);u.e.remove();}uyuyan.length=0;
+  for(const[x,y,z,yaw,ad]of l){const e=ekle('<div class="isim" hidden></div>');e.textContent='💤 '+ad;uyuyan.push({g:yatir(x,y,z,yaw),e,x,y,z});}}
+AL.uyuyanlar=m=>uyuyanCiz(m.l);
+const efU=efektler;efektler=function(dt){efU(dt);
+  for(const u of uyuyan){const uz=Math.hypot(u.x-o.x,u.z-o.z);u.g.visible=cevrimici&&uz<120;
+    let gor=cevrimici&&uz<14&&calisiyor&&!haritaAcik;
+    if(gor){const p=new V(u.x,Math.max(0,u.y-1.65)+.8,u.z);p.y+=window.YUK(u.x,u.z)-window.YUK(kam.position.x,kam.position.z);p.project(kam);gor=p.z<1;if(gor){u.e.style.left=(p.x+1)*50+'%';u.e.style.top=(1-p.y)*50+'%';}}
+    u.e.hidden=!gor;}};
+// uyanma: kendi karakterin yerde yatar, UYAN deyince kalkarsın
+const st=document.createElement('style');st.textContent=`#uyan{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:9vh;gap:10px;background:radial-gradient(ellipse at center,transparent 30%,#000d 100%);color:#fff;font:700 15px var(--font);text-shadow:0 2px 6px #000}
+#uyan[hidden]{display:none}#uyan button{font:800 20px var(--font);letter-spacing:3px;padding:14px 46px;border-radius:10px;border:2px solid var(--amber);background:#1c2014e6;color:#fff}`;document.head.appendChild(st);
+const uP=ekle('<div id="uyan" hidden><div>💤 Uyuyorsun…</div><button type="button">UYAN</button></div>');
+for(const t of['pointerdown','pointerup','pointermove'])uP.addEventListener(t,e=>e.stopPropagation());
+let uyku=false,benim=null;
+const uyan=()=>{uyku=false;uP.hidden=true;if(benim){sahne.remove(benim);benim=null;}};
+uP.querySelector('button').addEventListener('click',uyan);
+const cizU=R.render.bind(R);
+R.render=(sh,k)=>{if(!uyku||k!==kam)return cizU(sh,k);
+  if(!benim)benim=yatir(o.x,o.y,o.z,o.yaw);
+  const p=kam.position.clone(),q=kam.quaternion.clone(),c=kam.children.map(a=>a.visible),kr=karakter.visible,y=Math.max(0,o.y-1.65);
+  kam.position.set(o.x+Math.sin(o.yaw)*2.6,y+2.8,o.z+Math.cos(o.yaw)*2.6);kam.lookAt(o.x,y+.2,o.z);kam.children.forEach(a=>a.visible=false);karakter.visible=false;
+  cizU(sh,k);kam.position.copy(p);kam.quaternion.copy(q);kam.children.forEach((a,i)=>a.visible=c[i]);karakter.visible=kr;};
+const gunU=guncelle;guncelle=function(dt){if(uyku){joy.x=joy.y=0;ateste=false;}gunU(dt);};
+const hgU=AL.hosgeldin;AL.hosgeldin=function(m){uyan();hgU(m);duzlet(m.istasyonlar);uyuyanCiz(m.uyuyanlar||[]);uyku=!!m.devam;uP.hidden=!uyku;};
+const dgU=AL.dogdun;AL.dogdun=function(m){dgU(m);if(m.yaw!=null)o.yaw=m.yaw;if(m.can)can=m.can;};
+const olU=AL.oldun;AL.oldun=m=>{uyan();if(olU)olU(m);};
+AL.yedek=m=>yaz('sonNobetYedek',m.v);
 }
 // ağ
 const eskiGir=AL.hosgeldin;AL.hosgeldin=function(m){CR.acik=m.craft;yetki=m.yetki;CR.hile={};pilotBitir();if(yetki)v1Model();evKur(m.istasyonlar,m.sandiklar);for(const id of[...bombalar.keys()])v1Sil(id);madenKur(m.madenler);eskiGir(m);envAl(m.envanter);

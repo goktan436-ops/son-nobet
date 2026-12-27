@@ -56,12 +56,44 @@ async function dbKomut(komut) {
 const WIPE_MS = Math.max(0, Number(process.env.WIPE_GUN ?? 30) || 0) * 86400000;
 const siradakiWipe = () => WIPE_MS ? new Date(Date.now() + WIPE_MS).setUTCHours(17, 0, 0, 0) : 0;
 let wipeZamani = siradakiWipe();
+// ---- sunucu yeniden kurulunca kaybolmasın: oyuncu cihazlarında şifreli yedek ----
+const zlib = require('zlib');
+const GIZLI = process.env.GIZLI || process.env.RENDER_SERVICE_ID || '';
+const YEDEK_ANAHTAR = GIZLI && crypto.createHash('sha256').update('sonnobet-yedek:' + GIZLI).digest();
+let bosAcildi = false, geriZ = 0, yedek = null;
+const veriHali = () => {
+  for (const p of oyuncular.values()) yerKaydet(p);
+  return { z: Date.now(), yapilar: [...yapilar.hepsi.values()].map(acikHal), kasalar: [...kasalar].filter(x => x[0][0] !== 'T'), kodlar: [...bagli], wipe: wipeZamani, toplar: topS.kayit(), sandiklar: [...sandiklar] };
+};
+function yerKaydet(p) { // çıktığın yerde uyuyarak kalır, girince oradan devam edersin
+  if (p.test) return; const k = kasa(p.s); k.ad = p.ad;
+  if (p.olu) { delete k.poz; delete k.can; return; }
+  k.poz = [p.x, p.heli ? GOZ : p.y, p.z, p.yaw].map(v => +v.toFixed(2)); k.can = p.can;
+}
+function sifrele(o) {
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', YEDEK_ANAHTAR, iv);
+  const g = Buffer.concat([c.update(zlib.gzipSync(JSON.stringify(o))), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), g]).toString('base64');
+}
+function yedekAl(metin) {
+  if (!YEDEK_ANAHTAR || !bosAcildi) return false;
+  let v; try {
+    const b = Buffer.from(metin, 'base64'), c = crypto.createDecipheriv('aes-256-gcm', YEDEK_ANAHTAR, b.subarray(0, 12)); c.setAuthTag(b.subarray(12, 28));
+    v = JSON.parse(zlib.gunzipSync(Buffer.concat([c.update(b.subarray(28)), c.final()]), { maxOutputLength: 2e7 }));
+  } catch (e) { return false; }
+  if (v.wipe && v.wipe < Date.now()) return false;
+  const tam = v.z > geriZ && ![...oyuncular.values()].some(p => !p.test);
+  if (tam) { geriZ = v.z; yapilar.temizle(); topS.temizle(); sandiklar.clear(); uygula(v); }
+  else for (const [k, n] of v.kasalar) if (!kasalar.has(k)) kasalar.set(k, { ...yeniKasa(), ...n });
+  degisti = true; return true;
+}
 function uygula(v) {
-  if (!v) { degisti = true; return; }
+  if (!v) { degisti = true; bosAcildi = true; return; }
   for (const p of v.yapilar) { p.can = Math.min(p.can, Y.SEVIYE[p.m].can); yapilar.ekle(p); sonYapi = Math.max(sonYapi, p.id); }
   for (const [k, n] of v.kasalar) kasalar.set(k, typeof n === 'number' ? { ...yeniKasa(), odun: n } : { ...yeniKasa(), ...n }); // eski kayıt: sayı = odun
   for (const [h, c] of v.kodlar || []) bagli.set(h, c);
   topS.yukle(v.toplar);
+  if (v.sandiklar && v.sandiklar.length) { sandiklar.clear(); for (const [id, q] of v.sandiklar) { sandiklar.set(id, q); sonSandik = Math.max(sonSandik, id); } eksikSandik(); }
   if (WIPE_MS && v.wipe) wipeZamani = Math.min(v.wipe, siradakiWipe()); else degisti = true;
 }
 async function yukle() {
@@ -78,7 +110,7 @@ async function yukle() {
 async function kaydet() {
   if (!degisti || !yuklendi) return;
   degisti = false;
-  const veri = JSON.stringify({ yapilar: [...yapilar.hepsi.values()].map(acikHal), kasalar: [...kasalar].filter(x => x[0][0] !== 'T'), kodlar: [...bagli], wipe: wipeZamani, toplar: topS.kayit() });
+  const veri = JSON.stringify(veriHali());
   try { if (DB) await dbKomut(['SET', DB_ANAHTAR, veri]); else await fs.promises.writeFile(YAPI_DOSYA, veri); }
   catch (e) { degisti = true; console.log('Kayıt yazılamadı:', e.message); }
 }
@@ -212,10 +244,11 @@ function elindekiniBirak(p) {
   hurdaEkle(p.x - Math.sin(p.yaw) * 1.4, p.z - Math.cos(p.yaw) * 1.4);
 }
 function dogur(p) {
-  const y = p.test ? { x: TEST.x + (Math.random() - .5) * 7, z: TEST.z + (Math.random() - .5) * 4 } : evYeri(p.s) || dogumYeri();
-  Object.assign(p, { x: y.x, z: y.z, y: y.y || GOZ, can: 100, olu: false, koruma: Date.now() + 3000, gecmis: [], pay: 20, son: Date.now(), mermi: SILAH.map(() => ({ n: 0, t: 0 })) });
+  const poz = p.devam; p.devam = null;
+  const y = poz ? { x: poz[0], y: poz[1], z: poz[2], yaw: poz[3] } : p.test ? { x: TEST.x + (Math.random() - .5) * 7, z: TEST.z + (Math.random() - .5) * 4 } : evYeri(p.s) || dogumYeri();
+  Object.assign(p, { x: y.x, z: y.z, y: y.y || GOZ, can: (poz && kasa(p.s).can) || 100, olu: false, koruma: Date.now() + 3000, gecmis: [], pay: 20, son: Date.now(), mermi: SILAH.map(() => ({ n: 0, t: 0 })) });
   p.sira++; // eski konum paketlerini yok say
-  gonder(p.ws, { t: 'dogdun', x: p.x, y: p.y, z: p.z, sira: p.sira });
+  gonder(p.ws, { t: 'dogdun', x: p.x, y: p.y, z: p.z, sira: p.sira, yaw: y.yaw, can: p.can });
 }
 // gecikme telafisi: hedefin, ateş edenin ekranda gördüğü andaki konumu
 function gecmisKonum(p, an) {
@@ -451,6 +484,9 @@ function sandikDoldur(s) {
 }
 istasyonlar.forEach((_, s) => sandikDoldur(s));
 sandikDoldur(-1);
+function eksikSandik() { // kayıttan dönerken boş kalan yerler 5 dakikada dolar
+  for (const s of [-1, ...istasyonlar.keys()]) if (![...sandiklar.values()].some(q => q.s === s) && !yenileme.has(s)) { yenileme.add(s); setTimeout(() => { yenileme.delete(s); sandikDoldur(s); sandikYay(s); }, 300000); }
+}
 // içerik yalnızca kodlu oyunculara gider
 const sandikListe = (p, s) => [...sandiklar].filter(([, q]) => s === undefined || q.s === s).map(([id, q]) => [id, q.s, q.k, p.yetki ? lootYazi(q.loot) : '']);
 const sandikYay = s => { for (const p of oyuncular.values()) gonder(p.ws, { t: 'sandik', s, l: sandikListe(p, s) }); };
@@ -654,6 +690,22 @@ function komut(p, yazi) {
   gonder(h.ws, { t: 'atildi', yazi: k === 'at' ? 'Sunucudan atıldın' : 'Sunucudan yasaklandın' });
   h.ws.close(); herkese({ t: 'bilgi', yazi: h.ad + (k === 'at' ? ' atıldı' : ' yasaklandı') });
 }
+function uyuyanlar() {
+  const acik = new Set([...oyuncular.values()].map(p => p.s));
+  return [...kasalar].filter(([s, k]) => k.poz && k.ad && s[0] !== 'T' && !acik.has(s)).slice(-60).map(([, k]) => [...k.poz, k.ad]);
+}
+const uyuyanYay = () => herkese({ t: 'uyuyanlar', l: uyuyanlar() });
+if (YEDEK_ANAHTAR) {
+  let son = '';
+  setInterval(() => {
+    if (!yuklendi || ![...oyuncular.values()].some(p => !p.test)) return;
+    const v = veriHali(), oz = JSON.stringify({ ...v, z: 0 });
+    if (oz !== son) { son = oz; yedek = { t: 'yedek', v: sifrele(v) }; for (const p of oyuncular.values()) p.yedekYok = true; }
+    for (const p of oyuncular.values()) if (!p.test && yedek && p.yedekYok !== false) { p.yedekYok = false; gonder(p.ws, yedek); }
+  }, +process.env.YEDEK_MS || 20000);
+}
+// ücretsiz Render 15 dakika boş kalınca uyuyup dosyaları siler: kendini uyanık tut
+if (process.env.RENDER_EXTERNAL_URL) setInterval(() => fetch(process.env.RENDER_EXTERNAL_URL + '/api/servers').catch(() => {}), 600000);
 function katil(ws, m) {
   if (yasakli.has(ws.ip)) { gonder(ws, { t: 'atildi', yazi: 'Bu sunucudan yasaklısın' }); ws.close(); return null; }
   if (oyuncular.size >= MAX) { gonder(ws, { t: 'dolu', max: MAX }); ws.close(); return null; }
@@ -669,8 +721,12 @@ function katil(ws, m) {
     const k = yeniKasa(); k.s = SILAH.map((s, i) => i).slice(1);
     k.s.sort((a, b) => (SILAH[b].sinif === 'fuze') - (SILAH[a].sinif === 'fuze') || (SILAH[b].sinif === 'roket') - (SILAH[a].sinif === 'roket')); k.r = k.r.map(() => 20); k.fuze = C.FUZE_EN; kasalar.set(p.s, k);
   }
+  const eski = !p.test && kasalar.get(p.s);
+  if (eski && eski.poz && ![...oyuncular.values()].some(q => q.s === p.s)) p.devam = eski.poz;
   oyuncular.set(p.id, p);
+  setImmediate(uyuyanYay);
   gonder(ws, {
+    devam: !!p.devam, uyuyanlar: uyuyanlar(),
     yapilar: [...yapilar.hepsi.values()].map(acikHal), ben: p.s, envanter: kasa(p.s), craft: CRAFT_ACIK, yetki: p.yetki, kodHata: kk.hata,
     istasyonlar, sandiklar: sandikListe(p),
     madenler: madenler.map(q => [q.x, q.z, q.tur, q.can > 0 ? 0 : 1]),
@@ -726,11 +782,16 @@ for (const ad of ['silah-veri.js', 'silah-model.js', 'kol-rig.js', 'rpg-veri.js'
   const ham = fs.readFileSync(path.join(__dirname, ad));
   EKLER['/' + ad] = [ham, require('zlib').gzipSync(ham), etiket(ham)];
 }
+const ACILIS = Date.now();
 const web = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/api/servers') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
-    return res.end(JSON.stringify([{ ad: AD, oyuncu: oyuncular.size, max: MAX }]));
+    return res.end(JSON.stringify([{ ad: AD, oyuncu: oyuncular.size, max: MAX, yedekIste: bosAcildi && !!YEDEK_ANAHTAR, acilis: ACILIS }]));
+  }
+  if (url === '/api/yedek' && req.method === 'POST') {
+    let t = ''; req.on('data', d => { t += d; if (t.length > 3e6) req.destroy(); });
+    return req.on('end', () => { res.writeHead(200, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' }); res.end(yedekAl(t) ? 'ok' : 'yok'); });
   }
   if (url === '/api/oyun-sunucu' && req.method === 'POST') return telefonKayit(req, res);
   if (url === '/' || url === '/index.html') { const y = sayfaHazirla(); return dosyaVer(req, res, 'text/html; charset=utf-8', y.ham, y.zip, y.etag); }
@@ -793,7 +854,8 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => {
     clearTimeout(bekleme);
     if (!p || !oyuncular.has(p.id)) return;
-    elindekiniBirak(p); if (p.heli) heliS.birak(p); if (p.test) kasalar.delete(p.s); oyuncular.delete(p.id); sonHal.delete(p.id);
+    elindekiniBirak(p); yerKaydet(p); degisti = true; if (p.heli) heliS.birak(p); if (p.test) kasalar.delete(p.s); oyuncular.delete(p.id); sonHal.delete(p.id);
+    uyuyanYay();
     herkese({ t: 'bilgi', yazi: p.ad + ' ayrıldı' }); herkese({ t: 'cikti', id: p.id }); skorGonder();
   });
 });
