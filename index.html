@@ -1635,6 +1635,7 @@ const govde=kemik('wpn_body');
 const govdeTers=govde.matrixWorld.clone().invert();
 kam.add(vm);
 // ---- KRT-41 kollarda ----
+window.KOLLAR={vm,krtAg,ik,olc,pozla,SAG,SOL};
 let klip='idle',klipT=0,atisT=9,cekmeT=9,oncekiTepme=0,oncekiSilah=-1,havaT=9,havada=false,nisanU=0;
 function kolGuncelle(dt){
   const w=o.silah,s=SILAH[w];
@@ -1642,7 +1643,7 @@ function kolGuncelle(dt){
   if(o.tepme>oncekiTepme+.3)atisT=0;oncekiTepme=o.tepme;
   atisT+=dt;cekmeT+=dt;havaT+=dt;klipT+=dt;
   const hava=o.y>1.7+(o.yer||0);if(hava!==havada){havada=hava;havaT=0;}
-  vm.visible=!!s.krt||s.sinif=='roket'||s.sinif=='fuze';krtAg.visible=!!s.krt;
+  vm.visible=true;krtAg.visible=!!s.krt;
   if(!s.krt){eller[w].visible=true;return;} // RPG'nin elleri rpgPoz'da; diğerleri eski hâliyle
   eller[w].visible=false;
   // hangi animasyon
@@ -3152,6 +3153,122 @@ const hgC=AL.hosgeldin;AL.hosgeldin=function(m){hgC(m);for(const id of[...uzakla
 // gelişmiş grafik: en dıştaki çizim katmanı
 GFX.kur(THREE,R,kam,()=>ayar.efekt,()=>{ayar.efekt=false;ayarUygula();});
 $('aEfekt').addEventListener('change',e=>{ayar.efekt=e.target.checked;ayarUygula();});
+// ---- silah animasyonları: eller, nefes, yürüme/koşma, çekme/bırakma, nişan, geri tepme ----
+{
+const {vm,krtAg,ik,olc,pozla,SAG,SOL}=window.KOLLAR;
+const gorunum=()=>!ucuncu()&&!olu&&!eldeki&&!durbun&&elRig.visible;
+const V3_=(x,y,z)=>new THREE.Vector3(x,y,z);
+// silah başına: tutuş noktaları (modelin kendi birimi), nişan yüksekliği, tepme gücü, ağırlık
+const TUT={
+  0:{sag:[.03,.3,.05],sol:[-.14,.18,-.1],nis:1.45,z:-.34,tep:1,agir:.6,cek:.34},   // MK23
+  1:{sag:[.03,-.15,-.05],sol:[-.1,.45,-1.9],nis:1.85,z:-.34,tep:.55,agir:.8,cek:.42}, // MAC-10
+  2:{sag:[.01,-.13,-.04],sol:[-.02,-.11,-.38],nis:.09,z:-.3,tep:2.2,agir:1.2,cek:.55}, // Pompalı
+  3:{sag:[.03,-.05,-.25],sol:[-.1,.35,-4.4],nis:null,z:0,tep:1.9,agir:1.35,cek:.65},  // Dragunov
+  4:{sag:[.03,.2,.02],sol:[-.18,.05,-.1],nis:1.95,z:-.36,tep:1.8,agir:.75,cek:.4},   // Desert Eagle
+  5:{sag:[.3,-.55,6.6],sol:[-.3,-.75,-1.5],nis:null,z:0,tep:2,agir:1.45,cek:.7}};    // Fitilli Tüfek
+const diger={tep:1,agir:1.1,cek:.55};
+let sonW=-1,cekme=9,indir=null,t=0,yuru=0,kos=0,adimT=0,nis=0,oncekiTep=0,atisS=9,eskiYaw=0,eskiPit=0,salX=0,salY=0;
+const yay={z:0,vz:0,r:0,vr:0,y:0,vy:0};
+// bırakma: yeni silaha geçmeden önce eldeki silah iner
+const eskiYuva=yuva;
+yuva=function(n){
+  if(!o||olu||!calisiyor||!gorunum()||yuvalar[n]===o.silah){indir=null;return eskiYuva(n);}
+  const ilk=!indir;indir={n,t:ilk?0:indir.t};if(ilk){durbunAc(false);ses(260,.05,'triangle',.05,160);}};
+const atesS=atesEt;atesEt=function(){if(indir||cekme<.22&&gorunum())return;return atesS.apply(this,arguments);};
+const dolS=doldur;doldur=function(){if(indir)return;return dolS.apply(this,arguments);};
+const sekme=(k,v,hiz,sertlik,sonum,dt)=>{yay[v]+=(-yay[k]*sertlik-yay[v]*sonum)*dt;yay[k]+=yay[v]*dt;};
+// parça dünyadaki yeri (silah grubunun yerel koordinatından)
+const yerel=(g,a)=>g.localToWorld(V3_(a[0],a[1],a[2]));
+function solElDoldur(w,g,p,destek){
+  // şarjörlü silahlarda el, gerçek şarjör parçasını izler: tut, çek, yenisini getir, tak
+  const sj=[parca.magazine,mp.MAC_Magazine,null,sp.SVD_Magazine_Full,dp.mag][w];
+  const kurma=[parca.slide,mp.MAC_ChargingHandle,null,sp.SVD_ChargingHandle,dp.slide][w];
+  const kemer=destek.clone().add(V3_(-.13,-.34,.12).applyQuaternion(kam.quaternion));
+  sj.geometry.computeBoundingBox();const b=sj.geometry.boundingBox;
+  const magYer=sj.localToWorld(V3_(b.min.x,b.min.y+(b.max.y-b.min.y)*.15,(b.min.z+b.max.z)/2));
+  if(p<.14)return destek.lerp(magYer,yumusak(.02,.14,p));
+  if(p<.36)return magYer;
+  if(p<.54)return magYer.lerp(kemer,yumusak(.36,.43,p)*(1-yumusak(.47,.54,p)));
+  if(p<.73)return magYer;
+  if(!(o.mag[w]===0))return magYer.lerp(destek,yumusak(.73,.9,p));
+  kurma.geometry.computeBoundingBox();const k=kurma.geometry.boundingBox;
+  const kol=kurma.localToWorld(V3_(k.min.x,k.max.y,w==0||w==4?k.max.z-.2:(k.min.z+k.max.z)/2));
+  if(p<.86)return magYer.lerp(kol,yumusak(.73,.8,p));
+  return kol.lerp(destek,yumusak(.87,.97,p));}
+const fisekEl=new THREE.Mesh(new THREE.CylinderGeometry(.011,.011,.06,8),fisekM);fisekEl.rotation.x=Math.PI/2;fisekEl.visible=false;sahne.add(fisekEl);
+function eller_(w,g,T){
+  const s=SILAH[w],dolu=o.dolum>0,p=dolu?1-o.dolum/s.dol:0;
+  g.updateMatrixWorld(true);
+  let sag=yerel(g,T.sag),sol=yerel(g,T.sol);
+  fisekEl.visible=false;
+  if(w==2){
+    if(dolu){ // fişekler tek tek alttan sürülür
+      const n=4,f=Math.max(0,Math.min(.999,(p-.1)/.72))*n,u=f%1,kapi=yerel(g,[0,-.07,-.2]),kemer=kapi.clone().add(V3_(-.12,-.3,.1).applyQuaternion(kam.quaternion));
+      if(p>.1&&p<.82){sol=kemer.lerp(kapi,u<.6?yumusak(0,.6,u):1-yumusak(.6,1,u));fisekEl.visible=u<.66;fisekEl.position.copy(sol).add(V3_(.01,.025,-.01));fisekEl.quaternion.copy(kam.quaternion);fisekEl.rotateX(Math.PI/2);}
+      else if(p>=.82){sol.lerp(yerel(g,[-.02,-.11,-.24]),Math.sin(Math.PI*yumusak(.84,.96,p)));}
+    }else if(atisS>.22&&atisS<.62)sol.lerp(yerel(g,[-.02,-.11,-.24]),Math.sin(Math.PI*(atisS-.22)/.4)); // pompalama
+  }else if(w==5){
+    if(dolu){const hedef=fisek.visible?fisek:misket.visible?bilye:null;
+      if(hedef){hedef.updateMatrixWorld(true);sol=hedef.getWorldPosition(V3_(0,0,0)).add(V3_(-.02,-.02,.02));}
+      else if(p>.49&&p<.71){harbi.updateMatrixWorld(true);sol=yerel(g,[-.2,1.17,-10.5]).add(harbi.getWorldPosition(V3_(0,0,0)).sub(g.getWorldPosition(V3_(0,0,0))));}}
+  }else if(dolu)sol=solElDoldur(w,g,p,sol);
+  // kollar (KRT iskeleti) silahın tutuş noktalarına uzanır
+  pozla('idle',t,true);
+  const k=Math.tan(kam.fov*Math.PI/360)/Math.tan((kam.aspect<1?80:58)*Math.PI/360);
+  const yerlestir=()=>{vm.position.set(0,0,0);vm.quaternion.identity();vm.scale.set(.01*k,.01*k,.01);vm.updateMatrixWorld(true);};
+  yerlestir();kam.updateMatrixWorld(true);
+  const sagH=vm.worldToLocal(sag).add(V3_(2,-4,3)),solH=vm.worldToLocal(sol).add(V3_(-3,-4,3));
+  olc();ik(SAG,sagH);ik(SOL,solH);kam.add(vm);yerlestir();
+}
+const efS=efektler;efektler=function(dt){
+  efS(dt);
+  const w=o.silah,T=TUT[w]||diger,s=SILAH[w],g=eller[w];
+  if(w!==sonW){sonW=w;cekme=0;atisS=9;yay.z=yay.r=yay.y=yay.vz=yay.vr=yay.vy=0;}
+  t+=dt;cekme+=dt;atisS+=dt;
+  if(indir){indir.t+=dt;if(indir.t>=.18){const n=indir.n;indir=null;eskiYuva(n);return;}}
+  const gor=gorunum()&&!!g&&g.visible!==false||gorunum()&&!!s.krt;
+  if(!gor){fisekEl.visible=false;if(!ucuncu()&&(!elRig.visible||eldeki||olu))vm.visible=false;eskiYaw=o.yaw;eskiPit=o.pit;return;}
+  // hareket durumu (yumuşatılmış)
+  const yuruyor=!!(tus.KeyW||tus.KeyA||tus.KeyS||tus.KeyD||tus.ArrowUp||tus.ArrowDown||joy.x||joy.y);
+  const kosuyor=yuruyor&&!!(tus.ShiftLeft||tus.ShiftRight||joy.kos),dolu=o.dolum>0;
+  const yum=(a,b,h)=>a+(b-a)*Math.min(1,dt*h);
+  yuru=yum(yuru,yuruyor?1:0,8);kos=yum(kos,kosuyor&&!nisanAlma&&!dolu&&atisS>.35?1:0,8);nis=yum(nis,nisanAlma&&!dolu?1:0,13);
+  adimT+=dt*(kosuyor?12.5:8.5)*yuru;
+  const dy=Math.atan2(Math.sin(o.yaw-eskiYaw),Math.cos(o.yaw-eskiYaw)),dp_=o.pit-eskiPit;eskiYaw=o.yaw;eskiPit=o.pit;
+  salX=yum(salX,Math.max(-.05,Math.min(.05,dy*.5/T.agir)),9);salY=yum(salY,Math.max(-.04,Math.min(.04,-dp_*.45/T.agir)),9);
+  // geri tepme yayı
+  if(o.tepme>oncekiTep+.3){atisS=0;const h=T.tep*(1-.45*nis);if(!s.krt){yay.vz+=.42*h;yay.vr+=1.5*h;yay.vy+=.1*h;}}
+  oncekiTep=o.tepme;
+  for(let i=0;i<3;i++){const d=Math.min(dt,.05)/3;sekme('z','vz',0,230,19,d);sekme('r','vr',0,190,17,d);sekme('y','vy',0,200,18,d);}
+  const c=1-yumusak(0,T.cek,cekme),in_=indir?yumusak(0,.18,indir.t):0;
+  const serbest=1-nis*.88,nefes=Math.sin(t*1.7);
+  let px=(Math.cos(adimT*.5)*(.007+.008*kos)*yuru+salX)*serbest,
+      py=(nefes*.0028*(1-yuru)-Math.abs(Math.sin(adimT*.5))*(.008+.012*kos)*yuru+salY)*serbest-kos*.025,
+      rx=(nefes*.006*(1-yuru))*serbest, ry=salX*1.3*serbest, rz=Math.sin(adimT*.5)*.022*yuru*serbest;
+  // koşarken silah çapraza alınır: tabancalar yukarı, uzun silahlar yana
+  if(w==0||w==4){rx+=kos*.45;rz+=kos*.25;py+=kos*.02;}else if(w<7){ry+=kos*.5;rz+=kos*.22;px-=kos*.05;}
+  if(!s.krt){
+    if(w<6){
+      // nişan: gez-arpacık göz hizasına
+      if(T.nis!=null&&nis>.001){const e=g.scale.y,hx=0,hy=-T.nis*e-.006,hz=T.z+yay.z*.6;
+        g.position.x+=(hx-g.position.x)*nis;g.position.y+=(hy-g.position.y)*nis;g.position.z+=(hz-g.position.z)*nis;
+        g.rotation.x*=1-nis*.7;g.rotation.y*=1-nis;g.rotation.z*=1-nis;}
+      if(w==2){const p=dolu?1-o.dolum/s.dol:0,egik=dolu?yumusak(0,.12,p)*(1-yumusak(.9,1,p)):0;
+        if(dolu){g.position.set(.2*(kam.aspect<1?.6:1),-.2,-.45);g.rotation.set(egik*.28,egik*.2,egik*.75);}}
+      g.position.z+=yay.z*.1;g.position.y+=yay.y*.05;g.rotation.x+=yay.r*.12;
+      g.position.x+=px;g.position.y+=py;g.rotation.x+=rx;g.rotation.y+=ry;g.rotation.z+=rz;
+      // çekme: silah alttan, dönerek gelir
+      g.position.y-=c*c*.3;g.position.z+=c*.06;g.rotation.x-=c*(w==0||w==4?.5:.9);g.rotation.z+=c*(w==0||w==4?.7:-.35);
+      eller_(w,g,T);vm.visible=true;krtAg.visible=false;
+    }
+    if(c>0&&w==8){g.position.y-=c*.2;vm.position.y-=c*.2;}
+  }
+  // bırakma: silah ve kollar birlikte iner
+  if(in_>0){const d=in_*in_*.36;g.position.y-=d;if(vm.visible)vm.position.y-=d;fisekEl.visible=false;}
+  if(w<6){alev.position.copy(elRig.worldToLocal(namluUcu()));}
+};
+}
+
 // ağ
 const eskiGir=AL.hosgeldin;AL.hosgeldin=function(m){CR.acik=m.craft;yetki=m.yetki;CR.hile={};pilotBitir();if(yetki)v1Model();evKur(m.istasyonlar,m.sandiklar);for(const id of[...bombalar.keys()])v1Sil(id);madenKur(m.madenler);eskiGir(m);envAl(m.envanter);
   if(m.kodHata)satir('olduren',m.kodHata,'#ff8b7a');if(yetki){satir('olduren',(yetki==='admin'?'Admin':'Hile')+' modu açık','#ffd36b');hileCiz();hP.hidden=false;}};
