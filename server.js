@@ -350,7 +350,7 @@ function vur(atan, hedef, hasar, silah, kafa) {
   setTimeout(() => { if (oyuncular.get(hedef.id) === hedef) dogur(hedef); }, 4000);
 }
 // ---- hayatta kalma: tokluk, su, radyasyon, sıcaklık, kanama ----
-const SV = require('./santral-veri'), RAD_YARICAP = Math.max(SV.hx, SV.hz) + 40, GUN_MS = 1200000;
+const SV = require('./santral-veri'), GUN_MS = 1200000;
 const YENI_HAYAT = () => ({ a: 100, su: 100, rad: 0, isi: 37, kan: false });
 function hayatAl(k) { return k.hayat || (k.hayat = YENI_HAYAT()); }
 const gunIsigi = () => Math.max(0, Math.min(1, Math.sin((Date.now() % GUN_MS) / GUN_MS * Math.PI * 2) * 1.6 + .35));
@@ -371,7 +371,7 @@ function hayatAdim() { // 2 saniyede bir
     h.isi += ((gece ? 35 : 37) - h.isi) * .04;
     const soguk = h.isi < 36 ? 1.6 : 1;
     h.a = Math.max(0, h.a - .1 * soguk); h.su = Math.max(0, h.su - .15);
-    const yakin = Math.hypot(p.x - SV.x, p.z - SV.z) < RAD_YARICAP;
+    const yakin = Math.abs(p.x - SV.x) < SV.hx + 5 && Math.abs(p.z - SV.z) < SV.hz + 5; // santral sahası
     h.rad = Math.max(0, Math.min(100, h.rad + (yakin ? 1.2 : -.4)));
     let zarar = 0, sebep = '';
     const ekle = (n, ad) => { zarar += n; sebep = ad; };
