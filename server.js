@@ -248,6 +248,7 @@ function dogur(p) {
   const poz = p.devam; p.devam = null;
   const y = poz ? { x: poz[0], y: poz[1], z: poz[2], yaw: poz[3] } : p.test ? { x: TEST.x + (Math.random() - .5) * 7, z: TEST.z + (Math.random() - .5) * 4 } : evYeri(p.s) || dogumYeri();
   Object.assign(p, { x: y.x, z: y.z, y: y.y || GOZ, can: (poz && kasa(p.s).can) || 100, olu: false, koruma: Date.now() + 3000, gecmis: [], pay: 20, son: Date.now(), mermi: SILAH.map(() => ({ n: 0, t: 0 })) });
+  if (!poz) kasa(p.s).hayat = YENI_HAYAT();
   p.sira++; // eski konum paketlerini yok say
   gonder(p.ws, { t: 'dogdun', x: p.x, y: p.y, z: p.z, sira: p.sira, yaw: y.yaw, can: p.can });
 }
@@ -339,7 +340,7 @@ function vur(atan, hedef, hasar, silah, kafa) {
   hedef.can -= hasar;
   if (atan !== hedef) gonder(atan.ws, { t: 'isabet', kafa, hasar });
   herkese({ t: 'sars', id: hedef.id });
-  if (hedef.can > 0) { gonder(hedef.ws, { t: 'can', can: hedef.can }); return; }
+  if (hedef.can > 0) { if (!hedef.test && (hasar >= 30 || Math.random() < .25)) hayatAl(kasa(hedef.s)).kan = true; gonder(hedef.ws, { t: 'can', can: hedef.can }); return; }
   hedef.can = 0; hedef.olu = true; hedef.olum++; if (atan !== hedef) atan.kill++;
   elindekiniBirak(hedef);
   if (!hedef.test && CRAFT_ACIK) { hepsiniDusur(kasa(hedef.s), hedef.x, hedef.y - GOZ, hedef.z, hedef.ad); envYolla(hedef); }
@@ -347,6 +348,51 @@ function vur(atan, hedef, hasar, silah, kafa) {
   herkese({ t: 'oldurme', atan: atan.ad, olen: hedef.ad, silah: SILAH[silah] ? SILAH[silah].ad : silah, kafa });
   skorGonder();
   setTimeout(() => { if (oyuncular.get(hedef.id) === hedef) dogur(hedef); }, 4000);
+}
+// ---- hayatta kalma: tokluk, su, radyasyon, sıcaklık, kanama ----
+const SV = require('./santral-veri'), RAD_YARICAP = Math.max(SV.hx, SV.hz) + 40, GUN_MS = 1200000;
+const YENI_HAYAT = () => ({ a: 100, su: 100, rad: 0, isi: 37, kan: false });
+function hayatAl(k) { return k.hayat || (k.hayat = YENI_HAYAT()); }
+const gunIsigi = () => Math.max(0, Math.min(1, Math.sin((Date.now() % GUN_MS) / GUN_MS * Math.PI * 2) * 1.6 + .35));
+function hayatYolla(p) { const h = hayatAl(kasa(p.s)); gonder(p.ws, { t: 'hayat', a: Math.round(h.a), su: Math.round(h.su), rad: Math.round(h.rad), isi: +h.isi.toFixed(1), kan: h.kan, can: Math.ceil(p.can) }); }
+function hayattanOl(p, sebep) {
+  p.can = 0; p.olu = true; p.olum++; elindekiniBirak(p);
+  if (CRAFT_ACIK) { hepsiniDusur(kasa(p.s), p.x, p.y - GOZ, p.z, p.ad); envYolla(p); }
+  gonder(p.ws, { t: 'oldun', kim: 'Hayatta kalma', silah: sebep });
+  herkese({ t: 'oldurme', atan: sebep, olen: p.ad, silah: 'hayatta kalma' });
+  skorGonder();
+  setTimeout(() => { if (oyuncular.get(p.id) === p) dogur(p); }, 4000);
+}
+function hayatAdim() { // 2 saniyede bir
+  const gece = gunIsigi() < .25;
+  for (const p of oyuncular.values()) {
+    if (p.olu || p.test || p.hile.olumsuz) continue;
+    const h = hayatAl(kasa(p.s));
+    h.isi += ((gece ? 35 : 37) - h.isi) * .04;
+    const soguk = h.isi < 36 ? 1.6 : 1;
+    h.a = Math.max(0, h.a - .1 * soguk); h.su = Math.max(0, h.su - .15);
+    const yakin = Math.hypot(p.x - SV.x, p.z - SV.z) < RAD_YARICAP;
+    h.rad = Math.max(0, Math.min(100, h.rad + (yakin ? 1.2 : -.4)));
+    let zarar = 0, sebep = '';
+    const ekle = (n, ad) => { zarar += n; sebep = ad; };
+    if (h.a <= 0) ekle(1, 'Açlık');
+    if (h.su <= 0) ekle(2, 'Susuzluk');
+    if (h.rad > 50) ekle(h.rad > 80 ? 2 : 1, 'Radyasyon');
+    if (h.kan) ekle(2, 'Kan kaybı');
+    if (zarar && Date.now() > p.koruma) p.can -= zarar;
+    else if (!zarar && p.can < 100 && h.a > 50 && h.su > 50 && h.rad < 25) p.can = Math.min(100, p.can + .5);
+    degisti = true;
+    if (p.can <= 0) hayattanOl(p, sebep); else hayatYolla(p);
+  }
+}
+setInterval(hayatAdim, +process.env.HAYAT_MS || 2000);
+function kullan(p, m) {
+  if (p.olu || p.test || typeof m.k !== 'string' || Date.now() - (p.kullanT || 0) < 1200) return;
+  const k = kasa(p.s), h = hayatAl(k);
+  const etki = { konserve: () => { h.a = Math.min(100, h.a + 40); p.can = Math.min(100, p.can + 5); }, matara: () => { h.su = Math.min(100, h.su + 45); },
+    bandaj: () => { h.kan = false; p.can = Math.min(100, p.can + 15); }, hap: () => { h.rad = Math.max(0, h.rad - 50); }, kit: () => { h.kan = false; p.can = Math.min(100, p.can + 60); } };
+  if (!Object.prototype.hasOwnProperty.call(etki, m.k) || !(k[m.k] > 0)) return;
+  p.kullanT = Date.now(); k[m.k]--; etki[m.k](); degisti = true; envYolla(p); hayatYolla(p);
 }
 function varilVur(i, hasar, vuran) {
   const v = W.variller[i]; if (v.kirik) return;
@@ -550,6 +596,7 @@ function lootUret() {
   for (const [a, en, cok] of [['odun', 50, 200], ['tas', 30, 120], ['metal', 30, 100], ['kukurt', 20, 80]]) if (Math.random() < .6) l.kaynak[a] = en + (Math.random() * (cok - en) | 0);
   if (!Object.keys(l.kaynak).length) l.kaynak.odun = 100;
   Object.assign(l.kaynak, parcaUret(1 + (Math.random() * 3 | 0)));
+  for (const [a, oran] of [['konserve', .6], ['matara', .6], ['bandaj', .4], ['hap', .2], ['kit', .12]]) if (Math.random() < oran) l.kaynak[a] = 1 + (a === 'konserve' || a === 'matara' ? Math.random() * 2 | 0 : 0);
   if (Math.random() < .2) l.silah = +sec(Object.keys(C.SILAH_TARIF)); // %20 silah
   if (Math.random() < .3) l.roket = [Math.random() * C.ROKET_TARIF.length | 0, 1 + (Math.random() * 2 | 0)]; // %30 roket
   return l;
@@ -688,7 +735,7 @@ function hile(p, m) {
   p.hile[m.ad] = !!m.a; gonder(p.ws, { t: 'hile', ad: m.ad, a: !!m.a });
 }
 const isle = {
-  kaz, craft, hile, v1, heli: (p, m) => heliS.istek(p, m), sandikAc, sandikBak, at: esyaAt, canta: cantaAl, top: (p, m) => { if (!(p.test && m.a === 'koy')) topS.istek(p, m); }, fuze: (p, m) => fuzeS.istek(p, m),
+  kaz, craft, hile, v1, heli: (p, m) => heliS.istek(p, m), sandikAc, sandikBak, at: esyaAt, canta: cantaAl, kullan, top: (p, m) => { if (!(p.test && m.a === 'koy')) topS.istek(p, m); }, fuze: (p, m) => fuzeS.istek(p, m),
   yap: (p, m) => { if (!p.test) yap(p, m); }, yukselt, yik, kapiAc, agacKes, insaMod,
   konum(p, m) {
     if (p.olu || m.sira !== p.sira) return;

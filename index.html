@@ -2332,7 +2332,7 @@ function hileCiz(){hP.textContent='';dugmeEkle(hP,'✕ KAPAT',()=>hP.hidden=true
   dugmeEkle(hP,'WIPE (evler ve envanter)',()=>{if(confirm('Wipe yapılsın mı?'))kom('/wipe onay');});}
 bas(cD,()=>{hP.hidden=true;cP.hidden=!cP.hidden;if(!cP.hidden)craftCiz();});
 bas(hD,()=>{cP.hidden=true;hP.hidden=!hP.hidden;if(!hP.hidden)hileCiz();});
-function yazKaynak(){kD.innerHTML=Object.keys(CF.KAYNAK).filter(a=>!CF.PARCA.includes(a)).map(a=>CF.KAYNAK[a]+': '+CR.env[a]).join('<br>')+(window.ROKET_TIPI&&CR.env.s.includes(SILAH.findIndex(s=>s.sinif=='roket'))?'<br>Roket: '+(CR.env.r[CR.roketTipi()]||0):'');}
+function yazKaynak(){kD.innerHTML=Object.keys(CF.KAYNAK).filter(a=>!CF.PARCA.includes(a)&&!['konserve','matara','bandaj','hap','kit'].includes(a)).map(a=>CF.KAYNAK[a]+': '+CR.env[a]).join('<br>')+(window.ROKET_TIPI&&CR.env.s.includes(SILAH.findIndex(s=>s.sinif=='roket'))?'<br>Roket: '+(CR.env.r[CR.roketTipi()]||0):'');}
 function envAl(e){CR.env=e;silahlar();yazKaynak();if(!cP.hidden)craftCiz();}
 // madenler
 const geoM=GFX.kaya(THREE),matM=[0x8d8d86,0x8a5a44,0xd8c23a].map((r,i)=>dokunmatik?new THREE.MeshPhongMaterial({normalMap:NORMAL_TAS,shininess:i?30:8,specular:i?0x333322:0x0c0c0c,color:r,emissive:i==2?0x332c00:0x111111})
@@ -3269,6 +3269,27 @@ const efS=efektler;efektler=function(dt){
 };
 }
 
+// ---- hayatta kalma arayüzü ve gece/gündüz ----
+{
+window.KOMP_IKON=window.KOMP_IKON||{};
+window.KOMP_IKON.konserve='data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20x%3D%2716%27%20y%3D%2710%27%20width%3D%2732%27%20height%3D%2746%27%20rx%3D%274%27%20fill%3D%27%239aa0a3%27/%3E%3Crect%20x%3D%2716%27%20y%3D%2720%27%20width%3D%2732%27%20height%3D%2726%27%20fill%3D%27%23a4472f%27/%3E%3Cellipse%20cx%3D%2732%27%20cy%3D%2711%27%20rx%3D%2716%27%20ry%3D%274%27%20fill%3D%27%23c8ccce%27/%3E%3Ccircle%20cx%3D%2732%27%20cy%3D%2733%27%20r%3D%278%27%20fill%3D%27%23e8d9b0%27/%3E%3C/svg%3E';window.KOMP_IKON.matara='data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20x%3D%2726%27%20y%3D%274%27%20width%3D%2712%27%20height%3D%279%27%20rx%3D%272%27%20fill%3D%27%232b5f8a%27/%3E%3Cpath%20d%3D%27M22%2016h20l4%208v32q0%204-4%204H22q-4%200-4-4V24z%27%20fill%3D%27%239fd0ea%27%20opacity%3D%27.9%27/%3E%3Crect%20x%3D%2718%27%20y%3D%2732%27%20width%3D%2728%27%20height%3D%2714%27%20fill%3D%27%232f7fb5%27/%3E%3C/svg%3E';window.KOMP_IKON.bandaj='data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Ccircle%20cx%3D%2730%27%20cy%3D%2732%27%20r%3D%2720%27%20fill%3D%27%23e6dfcf%27/%3E%3Ccircle%20cx%3D%2730%27%20cy%3D%2732%27%20r%3D%277%27%20fill%3D%27%23a89f8c%27/%3E%3Cpath%20d%3D%27M46%2020l14%2026-9%206-12-10z%27%20fill%3D%27%23d8d0bd%27/%3E%3Cpath%20d%3D%27M16%2024q14-8%2028%200M15%2040q14%209%2029%200%27%20stroke%3D%27%23bdb4a0%27%20stroke-width%3D%272%27%20fill%3D%27none%27/%3E%3C/svg%3E';window.KOMP_IKON.hap='data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20x%3D%2718%27%20y%3D%2718%27%20width%3D%2728%27%20height%3D%2740%27%20rx%3D%276%27%20fill%3D%27%23c9912e%27/%3E%3Crect%20x%3D%2720%27%20y%3D%278%27%20width%3D%2724%27%20height%3D%2712%27%20rx%3D%272%27%20fill%3D%27%23e8e4da%27/%3E%3Crect%20x%3D%2718%27%20y%3D%2730%27%20width%3D%2728%27%20height%3D%2718%27%20fill%3D%27%23f1d54a%27/%3E%3Ccircle%20cx%3D%2732%27%20cy%3D%2739%27%20r%3D%273%27%20fill%3D%27%23222%27/%3E%3Cpath%20d%3D%27M32%2039l-4-7h8zM32%2039l8%201-4%207zM32%2039l-4%208-4-7z%27%20fill%3D%27%23222%27/%3E%3C/svg%3E';window.KOMP_IKON.kit='data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20x%3D%278%27%20y%3D%2718%27%20width%3D%2748%27%20height%3D%2736%27%20rx%3D%275%27%20fill%3D%27%237d2a22%27/%3E%3Cpath%20d%3D%27M24%2018v-6h16v6%27%20stroke%3D%27%233a3a36%27%20stroke-width%3D%274%27%20fill%3D%27none%27/%3E%3Cpath%20d%3D%27M28%2026h8v7h7v8h-7v7h-8v-7h-7v-8h7z%27%20fill%3D%27%23eee%27/%3E%3C/svg%3E';
+const KULLAN={konserve:'YE',matara:'İÇ',bandaj:'SAR',hap:'İÇ',kit:'KULLAN'};
+const hP2=ekle('<div id="hayat" hidden style="position:absolute;left:50%;top:58px;transform:translateX(-50%);z-index:2;pointer-events:none;display:flex;gap:6px;font:700 11px var(--font);color:#fff;white-space:nowrap;background:#0008;padding:3px 8px;border-radius:5px;border:1px solid #fff2"></div>');
+AL.hayat=m=>{const d=(n,y)=>'<span'+(y?' style="color:#ff6a4d"':'')+'>'+n+'</span>';hP2.hidden=false;
+  if(m.can<can-.9)hasarParla();canGoster(m.can);
+  hP2.innerHTML=d('🍖'+m.a,m.a<25)+d('💧'+m.su,m.su<25)+(m.rad>0?d('☢'+m.rad,m.rad>50):'')+d('🌡'+Math.round(m.isi)+'°',m.isi<36)+(m.kan?d('🩸KANAMA',1):'');};
+const eskiEnv=envCiz;envCiz=function(){eskiEnv();const q=yuva_[secili];if(!cevrimici||!q||!KULLAN[q.k])return;
+  const b=document.createElement('button');b.className='ag';b.textContent=KULLAN[q.k];b.addEventListener('click',()=>agGonder({t:'kullan',k:q.k}));$('envBilgi').appendChild(b);};
+// 20 dakikalık gün (sunucuyla aynı saat)
+const isik=sahne.children.find(c=>c.isHemisphereLight),H0=isik.intensity,G0=gunes.intensity,GUNDUZ=new THREE.Color(UFUK),GECE=new THREE.Color(0x0e1626),BATIM=new THREE.Color(0xd9895a),renk=new THREE.Color();
+const eskiEf=efektler;efektler=function(dt){eskiEf(dt);
+  const a=((Date.now()+saatFarki)%1200000)/1200000*Math.PI*2,g=Math.max(0,Math.min(1,Math.sin(a)*1.6+.35));
+  isik.intensity=H0*(.42+.58*g);gunes.intensity=G0*(.18+.82*g);
+  renk.copy(GECE).lerp(GUNDUZ,g).lerp(BATIM,Math.max(0,1-Math.abs(g-.35)*3)*.55);sahne.background.copy(renk);sahne.fog.color.copy(renk);
+  gunesTop.position.set(1900*Math.cos(a),1700*Math.sin(a),900);gunesTop.visible=Math.sin(a)>-.1;
+  bulutM.color.setScalar(.22+.78*g);
+};
+}
 // ağ
 const eskiGir=AL.hosgeldin;AL.hosgeldin=function(m){CR.acik=m.craft;yetki=m.yetki;CR.hile={};pilotBitir();if(yetki)v1Model();evKur(m.istasyonlar,m.sandiklar);for(const id of[...bombalar.keys()])v1Sil(id);madenKur(m.madenler);eskiGir(m);envAl(m.envanter);
   if(m.kodHata)satir('olduren',m.kodHata,'#ff8b7a');if(yetki){satir('olduren',(yetki==='admin'?'Admin':'Hile')+' modu açık','#ffd36b');hileCiz();hP.hidden=false;}};
